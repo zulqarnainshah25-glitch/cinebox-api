@@ -924,13 +924,14 @@ export function buildVidSrcMultiServerUrl(params: {
 
 /**
  * Resolves the effective upstream target URL for an embed slot when Web AdBlocker is ON:
- * - On Android APK (`isNativeAndroidEnv: true`) or when AdBlocker is OFF or backend proxy is unavailable,
+ * - On Android APK (`isNativeAndroidEnv: true`) or when AdBlocker is OFF,
  *   returns the sanitized `rawUrl` unchanged (Android `MainActivity.java` handles VidSrc.sh Turnstile+adblock natively).
- * - On Web Browser (`!isNativeAndroidEnv`) when `isAdBlockerEnabled && useBackendProxy`:
+ * - On Web Browser (`!isNativeAndroidEnv`) when `isAdBlockerEnabled` is true (both with `/api/adblock-proxy`
+ *   on Express AND on static Vercel deployments without `/api/adblock-proxy`):
  *   Cloudflare Turnstile player frames (`vidsrc.sh`, `stellarconductornexus.com/embed/...`) fail with Error 110200
- *   if proxied OR leak `aclib.js` popups if loaded directly. Therefore, Web Source 1 automatically upgrades to
+ *   if proxied OR hide/break multi-server & Hindi selection in iframes. Therefore, Web Source 1 automatically upgrades to
  *   VidSrc.sh's official Turnstile-free Multi-Server & Multi-Language Hub (`multi.html`), exposing all 20 servers
- *   plus Hindi / Tamil / Telugu / Arabic / Spanish / Original language servers 100% ad-free through `/api/adblock-proxy`.
+ *   (including VidLink.pro & VidFast without iframe sandbox) plus Hindi / Tamil / Telugu / Arabic / Spanish / Original language servers.
  */
 export function resolveEffectiveEmbedTargetUrl(
   rawUrl?: string | null,
@@ -946,7 +947,6 @@ export function resolveEffectiveEmbedTargetUrl(
   if (
     !options?.isNativeAndroidEnv &&
     options?.isAdBlockerEnabled &&
-    options?.useBackendProxy &&
     requiresDirectOriginForVerification(safe)
   ) {
     try {
