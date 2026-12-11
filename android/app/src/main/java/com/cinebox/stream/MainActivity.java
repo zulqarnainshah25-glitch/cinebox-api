@@ -48,7 +48,7 @@ import java.util.regex.Pattern;
 import org.json.JSONObject;
 
 /**
- * CineBox Android MainActivity (v1.0.13)
+ * CineBox Android MainActivity (v1.0.14)
  *
  * 1. Native WebView Real Multi-Layer Iframe Video AdBlocker:
  *    - Loads 3,600+ real ad-serving domains from `assets/adblock_domains.txt` (Peter Lowe + EasyList core)
@@ -147,6 +147,9 @@ public class MainActivity extends BridgeActivity {
         "unfortunatelyejectinflected.com",
         "lahochat.com",
         "createlouisville.org",
+        "llvpn.com",
+        "luugy.com",
+        "h76hvyk7zr531h9.rest",
         "cloudflareinsights.com",
         "static.cloudflareinsights.com"
     };
@@ -162,14 +165,45 @@ public class MainActivity extends BridgeActivity {
         "vidsrc.me",
         "vidsrc.su",
         "vidsrc.buzz",
+        "vidsrc.xyz",
+        "vidsrc.cc",
+        "vidsrc.to",
+        "stellarconductornexus.com",
+        "cloudnestra.com",
         "videm.buzz",
         "vidcore.io",
+        "vidcore.net",
         "vidlink.pro",
         "vidfast.vc",
         "vidfast.pro",
         "vidfast.in",
         "vidfast.io",
         "vidfast.me",
+        "vidfast.net",
+        "vidfast.pm",
+        "vidfast.xyz",
+        "vidfast.bz",
+        "vidy.st",
+        "www.vidy.st",
+        "vidrift.net",
+        "embed.vidrift.net",
+        "vidnest.pro",
+        "vidnest.fun",
+        "nxsha.space",
+        "vidrock.net",
+        "primesrc.me",
+        "2embed.stream",
+        "cinemaos.tech",
+        "nontongo.win",
+        "www.nontongo.win",
+        "modiplay.xyz",
+        "rozgarlelo.modiplay.xyz",
+        "xpass.top",
+        "play.xpass.top",
+        "111movies.net",
+        "rivestream.app",
+        "www.rivestream.app",
+        "frembed.uno",
         "2embed.cc",
         "www.2embed.cc",
         "streamsrcs.2embed.cc",
@@ -182,6 +216,7 @@ public class MainActivity extends BridgeActivity {
         "youtube-nocookie.com",
         "fonts.googleapis.com",
         "fonts.gstatic.com",
+        "flagsapi.com",
         "ajax.googleapis.com"
     ));
 
@@ -202,7 +237,7 @@ public class MainActivity extends BridgeActivity {
         + "  function notify(u,k){\n"
         + "    try{ if(window.CineboxAndroidAdBlocker&&window.CineboxAndroidAdBlocker.reportBlocked) window.CineboxAndroidAdBlocker.reportBlocked(String(u||''),String(k||'popup')); }catch(e){}\n"
         + "  }\n"
-        + "  var badRe=/(acscdn\\.com|histats\\.com|tagivi\\.com|intellipopup\\.com|adplox\\.com|rapidadexchange\\.com|usrpubtrck\\.com|popads\\.net|adsterra\\.com|adsco\\.re|mc\\.yandex|clarity\\.ms|whos\\.amung\\.us|mklwfufdtjbwl\\.online|jvaxzufsyldqj\\.space|d3mr7y154d2qg5\\.cloudfront\\.net|rxqgeccsz\\.com|gowwtsfqlwyfxn\\.com|alchemmauls\\.com|1414\\.hexa\\.su|3omcbggo6pw6x3bn92rlehmtu88b\\.cfd|ghzfcfwj4ggcqqv7q3lu4rquy\\.rest|umami\\.vidcore\\.net|unfortunatelyejectinflected\\.com|lahochat\\.com|createlouisville\\.org|cloudflareinsights\\.com|disable-devtool|\\/api\\/(?:mercury|venus)(?:$|\\?)|\\/assets\\/sbx\\.js|\\/vast\\.js|\\/vast\\.xml|\\/vmap\\.xml|\\/popunder|\\/suv5\\.js|\\/aclib\\.js|\\/suurl5\\.php|clickid=|zoneid=|adunit=|cbcdn=|popundersperip|[?&]fmt=suv\\d|\\/vvmro|\\/vgmoo)/i;\n"
+        + "  var badRe=/(acscdn\\.com|histats\\.com|tagivi\\.com|intellipopup\\.com|adplox\\.com|rapidadexchange\\.com|usrpubtrck\\.com|popads\\.net|adsterra\\.com|adsco\\.re|mc\\.yandex|clarity\\.ms|whos\\.amung\\.us|mklwfufdtjbwl\\.online|jvaxzufsyldqj\\.space|d3mr7y154d2qg5\\.cloudfront\\.net|rxqgeccsz\\.com|gowwtsfqlwyfxn\\.com|alchemmauls\\.com|1414\\.hexa\\.su|3omcbggo6pw6x3bn92rlehmtu88b\\.cfd|ghzfcfwj4ggcqqv7q3lu4rquy\\.rest|h76hvyk7zr531h9\\.rest|umami\\.vidcore\\.net|unfortunatelyejectinflected\\.com|lahochat\\.com|createlouisville\\.org|llvpn\\.com|luugy\\.com|cloudflareinsights\\.com|disable-devtool|\\/api\\/(?:mercury|venus)(?:$|\\?)|\\/assets\\/sbx\\.js|\\/vast\\.js|\\/vast\\.xml|\\/vmap\\.xml|\\/popunder|\\/suv5\\.js|\\/aclib\\.js|\\/suurl5\\.php|clickid=|zoneid=|adunit=|cbcdn=|popundersperip|[?&]fmt=suv\\d|\\/vvmro|\\/vgmoo|\\/nrOne)/i;\n"
         + "  try{ if(typeof console!=='undefined'&&typeof console.table==='function'){ var ot=console.table; function table(d){ if(Array.isArray(d)&&d.length>=25)return; return ot.apply(this,arguments); } var ots=Function.prototype.toString; var pts=function toString(){ if(this===table)return 'function table() { [native code] }'; if(this===pts)return 'function toString() { [native code] }'; return ots.call(this); }; Function.prototype.toString=pts; console.table=table; } }catch(e){}\n"
         + "  var blockedOpen=function(u){ notify(u||'about:blank','popup'); return null; };\n"
         + "  try{ Object.defineProperty(window,'open',{value:blockedOpen,writable:false,configurable:false}); }catch(e){ window.open=blockedOpen; }\n"
@@ -341,7 +376,7 @@ public class MainActivity extends BridgeActivity {
             if (isHostInAdBlockSet(host)) {
                 return true;
             }
-            if (host != null && (host.endsWith(".cfd") || host.endsWith(".rest")) && lower.contains("/vvmro")) {
+            if (host != null && (host.endsWith(".cfd") || host.endsWith(".rest")) && (lower.contains("/vvmro") || lower.contains("/nrone") || lower.endsWith("/jlklj") || lower.endsWith("/wjxar"))) {
                 return true;
             }
         } catch (Exception ignored) {

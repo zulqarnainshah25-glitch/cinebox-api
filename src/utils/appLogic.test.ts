@@ -1977,7 +1977,7 @@ test('v1.0.2 Update Verification: Web Update Popup Disabled, Version Bump to 1.0
     currentVersionOverride: '1.0.0',
     globalAppConfig: {
       apk_download_url: 'https://drive.google.com/uc?export=download&id=1RealGoogleDriveFileId123',
-      apk_latest_version: '1.0.13',
+      apk_latest_version: '1.0.14',
     },
   });
   assert.equal(webCheck.checked, true);
@@ -1994,32 +1994,32 @@ test('v1.0.2 Update Verification: Web Update Popup Disabled, Version Bump to 1.0
     false
   );
 
-  // 3. Version Number Update (1.0.12 -> 1.0.13, versionCode 13)
-  assert.equal(DEFAULT_CURRENT_APP_VERSION, '1.0.13');
-  assert.equal(DEFAULT_APP_CONFIG.apk_latest_version, '1.0.13');
+  // 3. Version Number Update (1.0.13 -> 1.0.14, versionCode 14)
+  assert.equal(DEFAULT_CURRENT_APP_VERSION, '1.0.14');
+  assert.equal(DEFAULT_APP_CONFIG.apk_latest_version, '1.0.14');
 
   const pkgJson = JSON.parse(
     fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8')
   );
-  assert.equal(pkgJson.version, '1.0.13');
+  assert.equal(pkgJson.version, '1.0.14');
 
   const envExample = fs.readFileSync(
     path.resolve(process.cwd(), '.env.example'),
     'utf8'
   );
-  assert.equal(envExample.includes('VITE_APP_VERSION="1.0.13"'), true);
+  assert.equal(envExample.includes('VITE_APP_VERSION="1.0.14"'), true);
 
   const buildGradle = fs.readFileSync(
     path.resolve(process.cwd(), 'android/app/build.gradle'),
     'utf8'
   );
-  assert.equal(buildGradle.includes('versionCode 13'), true);
-  assert.equal(buildGradle.includes('versionName "1.0.13"'), true);
+  assert.equal(buildGradle.includes('versionCode 14'), true);
+  assert.equal(buildGradle.includes('versionName "1.0.14"'), true);
 
   const versionJson = JSON.parse(
     fs.readFileSync(path.resolve(process.cwd(), 'public/version.json'), 'utf8')
   );
-  assert.equal(versionJson.version, '1.0.13');
+  assert.equal(versionJson.version, '1.0.14');
 
   // 4. Fullscreen Back Button (Controls-Synced Visibility & Taskbar Blending) + Borderless #000000 object-fit: contain
   const fsVisible = getFullscreenPlayerConfig(true, 'contain', true);
@@ -3719,7 +3719,7 @@ test('Final Integration: 4 Specific Streaming Sources (VidSrc.sh, VidLink.pro, V
   const { getSourceButtonState } = await import('../components/player/SourcePicker');
 
   // 1. Exact URLs & Query Parameters for all 4 Sources (Movie & TV)
-  assert.equal(PREFERRED_EMBED_SERVER_ID, 'auto-server-vidlink');
+  assert.equal(PREFERRED_EMBED_SERVER_ID, 'auto-server-1');
   assert.equal(CONTROLS_AUTO_HIDE_MS, 3000);
 
   // Click-to-show AND Click-to-hide toggle behavior (plus forceShow on wake strip)
@@ -6328,9 +6328,9 @@ test('70. v1.0.10 Proxied Movie Playback + Active AdBlocker: VidLink.pro Preferr
   const { DEFAULT_USER_APP_SETTINGS } = await import('../services/supabaseClient');
   const { createCineboxServerApp } = await import('../../server');
 
-  // 1. Primary default server switched to verified proxied Source 2 (VidLink.pro)
-  assert.equal(PREFERRED_EMBED_SERVER_ID, 'auto-server-vidlink');
-  assert.equal(DEFAULT_USER_APP_SETTINGS.defaultServer, 'auto-server-vidlink');
+  // 1. Primary default server uses Source 1 (VidSrc.sh Multi-Server + Hindi/Multi-Language)
+  assert.equal(PREFERRED_EMBED_SERVER_ID, 'auto-server-1');
+  assert.equal(DEFAULT_USER_APP_SETTINGS.defaultServer, 'auto-server-1');
 
   // 2. Newly discovered popup/telemetry domains & paths are blocked across adblockEngine + adblocker + Android MainActivity
   const blockedCandidates = [
@@ -6408,7 +6408,7 @@ seg_0001.ts
     new Function(scriptlet.replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, ''))
   );
 
-  // 5. Live server integration: /api/health returns 1.0.13 & /api/adblock-proxy blocks /api/mercury + SSRF
+  // 5. Live server integration: /api/health returns 1.0.14 & /api/adblock-proxy blocks /api/mercury + SSRF
   const app = createCineboxServerApp();
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
@@ -6418,7 +6418,7 @@ seg_0001.ts
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const healthJson = await healthRes.json();
-    assert.equal(healthJson.version, '1.0.13');
+    assert.equal(healthJson.version, '1.0.14');
     assert.equal(healthJson.adblockProxyEnabled, true);
 
     const mercuryRes = await fetch(
@@ -6506,7 +6506,7 @@ test('71. VidSrc.sh Turnstile Detection, Proxy Static Asset Caching, /api/adbloc
   await prewarmAdBlockProxyForEmbed('https://vidlink.pro/tv/99901/1/1', mockFetch);
   assert.equal(prewarmCalls, 1);
 
-  // 5. Server /api/health returns 1.0.13 and /api/adblock-proxy/prewarm rejects SSRF + ad targets with HTTP 400
+  // 5. Server /api/health returns 1.0.14 and /api/adblock-proxy/prewarm rejects SSRF + ad targets with HTTP 400
   const app = createCineboxServerApp();
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
@@ -6516,7 +6516,7 @@ test('71. VidSrc.sh Turnstile Detection, Proxy Static Asset Caching, /api/adbloc
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const healthJson = await healthRes.json();
-    assert.equal(healthJson.version, '1.0.13');
+    assert.equal(healthJson.version, '1.0.14');
 
     const prewarmSsrf = await fetch(
       `${baseUrl}/api/adblock-proxy/prewarm?url=${encodeURIComponent('http://169.254.169.254/latest/meta-data/')}`
@@ -6531,7 +6531,7 @@ test('71. VidSrc.sh Turnstile Detection, Proxy Static Asset Caching, /api/adbloc
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
-  // 6. VideoPlayerModal wires Turnstile-safe S1 mirror resolution + prewarm and NEVER uses sandbox
+  // 6. VideoPlayerModal wires Turnstile-safe S1 Multi-Server resolution + prewarm and NEVER uses sandbox
   const modalSource = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/VideoPlayerModal.tsx'),
     'utf8'
@@ -6541,12 +6541,12 @@ test('71. VidSrc.sh Turnstile Detection, Proxy Static Asset Caching, /api/adbloc
   assert.equal(modalSource.includes('requiresDirectOriginForVerification'), true);
   assert.equal(/\bsandbox\s*=/.test(modalSource), false);
 
-  // 7. Android MainActivity.java carries v1.0.13 and forwards CookieManager cookies for Turnstile clearance
+  // 7. Android MainActivity.java carries v1.0.14 and forwards CookieManager cookies for Turnstile clearance
   const mainActivitySource = fs.readFileSync(
     path.resolve(process.cwd(), 'android/app/src/main/java/com/cinebox/stream/MainActivity.java'),
     'utf8'
   );
-  assert.equal(mainActivitySource.includes('v1.0.13'), true);
+  assert.equal(mainActivitySource.includes('v1.0.14'), true);
   assert.equal(mainActivitySource.includes('CookieManager.getInstance()'), true);
 });
 
@@ -6579,21 +6579,27 @@ test('72. v1.0.12 Permanent AdBlocker & Smooth Playback: S1 Zero-Popup Mirror, S
   assert.equal(isHtmlEmbedProviderHost('2embed.skin'), true);
   assert.equal(isHtmlEmbedProviderHost('vidcore.io'), true);
 
-  // 2. S1 (VidSrc.sh) upgrades to Turnstile-free ad-free VidFast mirror ONLY when Web AdBlocker + proxy are active;
+  // 2. S1 (VidSrc.sh) upgrades to Turnstile-free Multi-Server + Multi-Language hub (multi.html) on Web;
   //    stays VidSrc.sh on Android APK or when AdBlocker is OFF
   const webMovieS1 = resolveEffectiveEmbedTargetUrl('https://vidsrc.sh/embed/movie/550?ds_lang=en', {
     isAdBlockerEnabled: true,
     useBackendProxy: true,
     isNativeAndroidEnv: false,
   });
-  assert.equal(webMovieS1.startsWith('https://vidfast.vc/movie/550'), true);
+  assert.equal(
+    webMovieS1.startsWith('https://stellarconductornexus.com/embed/iframe_player/multi.html?id=550'),
+    true
+  );
 
   const webTvS1 = resolveEffectiveEmbedTargetUrl('https://vidsrc.sh/embed/tv/84773/1/2?ds_lang=en', {
     isAdBlockerEnabled: true,
     useBackendProxy: true,
     isNativeAndroidEnv: false,
   });
-  assert.equal(webTvS1.startsWith('https://vidfast.vc/tv/84773/1/2'), true);
+  assert.equal(
+    webTvS1.startsWith('https://stellarconductornexus.com/embed/iframe_player/multi.html?id=84773&type=tv&s=1&e=2'),
+    true
+  );
 
   const androidS1 = resolveEffectiveEmbedTargetUrl('https://vidsrc.sh/embed/movie/550?ds_lang=en', {
     isAdBlockerEnabled: true,
@@ -6640,7 +6646,7 @@ test('72. v1.0.12 Permanent AdBlocker & Smooth Playback: S1 Zero-Popup Mirror, S
     new Function(scriptlet.replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, ''))
   );
 
-  // 6. Server returns 200 OK JS stub for versioned .js/* beacon URLs (avoiding strict MIME errors) & 1.0.13 on /api/health
+  // 6. Server returns 200 OK JS stub for versioned .js/* beacon URLs (avoiding strict MIME errors) & 1.0.14 on /api/health
   const app = createCineboxServerApp();
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
@@ -6658,12 +6664,12 @@ test('72. v1.0.12 Permanent AdBlocker & Smooth Playback: S1 Zero-Popup Mirror, S
 
     const healthRes = await fetch(`${baseUrl}/api/health`);
     const healthJson = await healthRes.json();
-    assert.equal(healthJson.version, '1.0.13');
+    assert.equal(healthJson.version, '1.0.14');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
-  // 7. Android assets & MainActivity synced for v1.0.13
+  // 7. Android assets & MainActivity synced for v1.0.14
   const txt = fs.readFileSync(
     path.resolve(process.cwd(), 'android/app/src/main/assets/adblock_domains.txt'),
     'utf8'
@@ -6674,7 +6680,7 @@ test('72. v1.0.12 Permanent AdBlocker & Smooth Playback: S1 Zero-Popup Mirror, S
     path.resolve(process.cwd(), 'android/app/src/main/java/com/cinebox/stream/MainActivity.java'),
     'utf8'
   );
-  assert.equal(mainActivitySource.includes('v1.0.13'), true);
+  assert.equal(mainActivitySource.includes('v1.0.14'), true);
   assert.equal(mainActivitySource.includes('3omcbggo6pw6x3bn92rlehmtu88b.cfd'), true);
   assert.equal(mainActivitySource.includes('contentWindow'), true);
 });
@@ -6761,12 +6767,287 @@ test('73. v1.0.13 Mobile APK Fullscreen Exit Button Auto-Hide Fix: Spurious Wake
     'utf8'
   );
   const mainActivitySourceNoComments = mainActivitySource.replace(/\/\/.*$/gm, '');
-  assert.equal(mainActivitySource.includes('v1.0.13'), true);
+  assert.equal(mainActivitySource.includes('v1.0.14'), true);
   assert.equal(mainActivitySourceNoComments.includes('super.onShowCustomView('), false);
   assert.equal(mainActivitySource.includes('customFullscreenContainer'), true);
   assert.equal(mainActivitySource.includes('NATIVE_EXIT_AUTO_HIDE_MS = 3000L'), true);
   assert.equal(mainActivitySource.includes('finalizeHideExitButtonRunnable'), true);
   assert.equal(mainActivitySource.includes('public void setImmersiveFullscreen(boolean enabled)'), true);
+});
+
+test('74. v1.0.14 Web Source 1 Multi-Server & Multi-Language (Hindi) Parity, Next.js Turbopack Chunk Fix & Expanded AdBlocker', async () => {
+  const fs = await import('node:fs');
+  const http = await import('node:http');
+  const path = await import('node:path');
+  const {
+    buildInFrameAdBlockScriptlet,
+    isAdRequestUrl,
+    isHtmlEmbedProviderHost,
+    requiresDirectOriginForVerification,
+  } = await import('./adblockEngine');
+  const {
+    buildVidSrcMultiServerUrl,
+    isAdServingRequestUrl,
+    resolveEffectiveEmbedTargetUrl,
+  } = await import('./adblocker');
+  const { PREFERRED_EMBED_SERVER_ID } = await import('./streamResolver');
+  const { DEFAULT_USER_APP_SETTINGS } = await import('../services/supabaseClient');
+  const { createCineboxServerApp } = await import('../../server');
+
+  // 1. Default playback aligns with APK Source 1 (VidSrc.sh Multi-Server + Hindi/Multi-Language)
+  assert.equal(PREFERRED_EMBED_SERVER_ID, 'auto-server-1');
+  assert.equal(DEFAULT_USER_APP_SETTINGS.defaultServer, 'auto-server-1');
+
+  // 2. Multi-Server Hub URL builder covers Movies (Hollywood + Bollywood), TV Episodes & direct Hindi pre-selection
+  const defaultMovieHub = buildVidSrcMultiServerUrl({ tmdbId: 550, mediaType: 'movie' });
+  assert.equal(
+    defaultMovieHub,
+    'https://stellarconductornexus.com/embed/iframe_player/multi.html?id=550&noep=1&server=Vidfast'
+  );
+  const hindiBollywoodHub = buildVidSrcMultiServerUrl({
+    tmdbId: 872906,
+    mediaType: 'movie',
+    server: 'Hindi',
+  });
+  assert.equal(
+    hindiBollywoodHub,
+    'https://stellarconductornexus.com/embed/iframe_player/multi.html?id=872906&noep=1&server=Hindi'
+  );
+  const tvHub = buildVidSrcMultiServerUrl({
+    tmdbId: 1396,
+    mediaType: 'tv',
+    season: 1,
+    episode: 2,
+  });
+  assert.equal(
+    tvHub,
+    'https://stellarconductornexus.com/embed/iframe_player/multi.html?id=1396&type=tv&s=1&e=2&noep=1&server=Vidfast'
+  );
+
+  // 3. Web Source 1 routes to multi.html & honors Hindi preferredServerName while APK keeps native VidSrc.sh
+  const webHindiOverride = resolveEffectiveEmbedTargetUrl('https://vidsrc.sh/embed/movie/872906?ds_lang=en', {
+    isAdBlockerEnabled: true,
+    useBackendProxy: true,
+    isNativeAndroidEnv: false,
+    preferredServerName: 'Hindi',
+  });
+  assert.equal(
+    webHindiOverride,
+    'https://stellarconductornexus.com/embed/iframe_player/multi.html?id=872906&noep=1&server=Hindi'
+  );
+  assert.equal(
+    requiresDirectOriginForVerification('https://stellarconductornexus.com/embed/iframe_player/multi.html?id=550&noep=1&server=Vidfast'),
+    false
+  );
+  assert.equal(requiresDirectOriginForVerification('https://stellarconductornexus.com/embed/movie/550'), true);
+
+  // 4. All 20+ multi.html provider domains allow nested /_next/static resolution & in-frame scriptlet injection
+  for (const host of [
+    'stellarconductornexus.com',
+    'nxsha.space',
+    'www.vidy.st',
+    'vidcore.net',
+    'vidnest.pro',
+    'vidnest.fun',
+    'vidrock.net',
+    'primesrc.me',
+    'cinemaos.tech',
+    'www.nontongo.win',
+    'play.xpass.top',
+    '111movies.net',
+    'www.rivestream.app',
+  ]) {
+    assert.equal(isHtmlEmbedProviderHost(host), true, `Expected ${host} to be an embed provider host`);
+  }
+
+  // 5. Newly caught ad/popunder/beacon threats (llvpn.com, luugy.com, .rest/nrOne / /JLkLJ / /WJXAr) are blocked
+  for (const adTarget of [
+    'https://llvpn.com/tag.min.js',
+    'https://luugy.com/5/11831380/?dmn=llvpn.com',
+    'https://n8trwfwnb96qt69xh.h76hvyk7zr531h9.rest/k8q8QWr3HYT/WJXAr',
+    'https://n8trwfwnb96qt69xh.h76hvyk7zr531h9.rest/k21tekbNue4cUk84LI9Qol96/nrOne',
+  ]) {
+    assert.equal(isAdRequestUrl(adTarget), true, `adblockEngine must block ${adTarget}`);
+    assert.equal(isAdServingRequestUrl(adTarget), true, `adblocker.ts must block ${adTarget}`);
+  }
+
+  // 6. Turbopack WeakMap <script> getAttribute('src') fix & valid JS syntax in buildInFrameAdBlockScriptlet
+  const scriptlet = buildInFrameAdBlockScriptlet('https://nxsha.space/embed/movie/550?lang=hi', '/api/adblock-proxy');
+  assert.equal(scriptlet.includes('origScriptSrcAttr'), true);
+  assert.equal(scriptlet.includes('HTMLScriptElement.prototype.getAttribute'), true);
+  assert.doesNotThrow(() =>
+    new Function(scriptlet.replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, ''))
+  );
+
+  // 7. VideoPlayerModal exposes Web Source 1 Hindi switcher without overriding Web Source 1 on CORS errors
+  const modalSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/VideoPlayerModal.tsx'),
+    'utf8'
+  );
+  assert.equal(modalSource.includes('source1-quick-hindi-btn'), true);
+  assert.equal(modalSource.includes('vidSrcMultiServerName'), true);
+
+  // 8. Live server verifies /api/health = 1.0.14 and blocks llvpn.com via /api/adblock-proxy
+  const app = createCineboxServerApp();
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const addr = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  try {
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    const healthJson = await healthRes.json();
+    assert.equal(healthJson.version, '1.0.14');
+
+    const blockedLlvpn = await fetch(
+      `${baseUrl}/api/adblock-proxy?url=${encodeURIComponent('https://llvpn.com/tag.min.js')}`
+    );
+    assert.equal(blockedLlvpn.status, 200);
+    assert.equal(blockedLlvpn.headers.get('x-cinebox-adblock'), 'blocked');
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('75. createIframeRequestInterceptor Safely Handles Getter-Only and Non-Configurable Window.fetch / Window.open / Navigator.sendBeacon Without Throwing', async () => {
+  const { createIframeRequestInterceptor } = await import('./adblocker');
+
+  const blocked: Array<{ url: string; kind: string }> = [];
+  const origFetchFn = async () => ({ ok: true, status: 200 });
+  const origOpenFn = () => null;
+  const origBeaconFn = () => true;
+
+  // Simulate Window / Navigator with getter-only configurable properties (exact error repro)
+  const getterWin: any = {
+    navigator: {},
+    focus: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  Object.defineProperty(getterWin, 'fetch', {
+    get: () => origFetchFn,
+    configurable: true,
+    enumerable: true,
+  });
+  Object.defineProperty(getterWin, 'open', {
+    get: () => origOpenFn,
+    configurable: true,
+    enumerable: true,
+  });
+  Object.defineProperty(getterWin.navigator, 'sendBeacon', {
+    get: () => origBeaconFn,
+    configurable: true,
+    enumerable: true,
+  });
+
+  const cleanup1 = createIframeRequestInterceptor({
+    enabled: true,
+    isEmbedTarget: true,
+    targetWindow: getterWin,
+    targetDocument: { addEventListener: () => {}, removeEventListener: () => {} },
+    onAdBlocked: (url, kind) => blocked.push({ url, kind }),
+  });
+
+  const adRes = await getterWin.fetch('https://doubleclick.net/pixel.js');
+  assert.equal(adRes.status, 204);
+  assert.equal(blocked.some((b) => b.url.includes('doubleclick.net') && b.kind === 'fetch'), true);
+
+  getterWin.open('https://adsterra.com/pop');
+  assert.equal(blocked.some((b) => b.url.includes('adsterra.com') && b.kind === 'popup'), true);
+
+  cleanup1();
+  const restoredFetchDesc = Object.getOwnPropertyDescriptor(getterWin, 'fetch');
+  assert.equal(typeof restoredFetchDesc?.get, 'function');
+  assert.equal(getterWin.fetch, origFetchFn);
+
+  // Also test non-configurable getter-only Window.fetch -> must degrade gracefully without throwing
+  const lockedWin: any = {
+    navigator: {},
+    focus: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  Object.defineProperty(lockedWin, 'fetch', {
+    get: () => origFetchFn,
+    configurable: false,
+    enumerable: true,
+  });
+  const cleanup2 = createIframeRequestInterceptor({
+    enabled: true,
+    isEmbedTarget: true,
+    targetWindow: lockedWin,
+    targetDocument: { addEventListener: () => {}, removeEventListener: () => {} },
+  });
+  assert.doesNotThrow(() => cleanup2());
+});
+
+test('76. Cross-Site Iframe Proxy Cookie (SameSite=None; Partitioned) + No-Cookie Fallback + Unreleased TMDB Filter + Proxy Cache', async () => {
+  const http = await import('node:http');
+  const { createCineboxServerApp } = await import('../../server');
+  const { filterReleasedTmdbItems } = await import('../services/tmdbService');
+  const {
+    getCachedAdBlockProxyAvailable,
+    probeAdBlockProxyHealth,
+    resetAdBlockProxyHealthCacheForTests,
+  } = await import('./adblocker');
+
+  // 1. filterReleasedTmdbItems filters unreleased future dates and low-vote theater-only items
+  const today = '2026-12-10';
+  const sampleItems = [
+    { id: 1, title: 'Future Blockbuster', release_date: '2026-12-15', vote_count: 17 },
+    { id: 2, title: 'Theater Only', release_date: '2026-12-03', vote_count: 8 },
+    { id: 3, title: 'Released Hit 1', release_date: '2026-07-15', vote_count: 5900 },
+    { id: 4, title: 'Released Hit 2', release_date: '2026-07-29', vote_count: 7500 },
+    { id: 5, title: 'Released Hit 3', release_date: '2026-10-19', vote_count: 900 },
+    { id: 6, title: 'Released Hit 4', release_date: '2026-10-22', vote_count: 400 },
+    { id: 7, title: 'Released Hit 5', release_date: '2025-12-05', vote_count: 401 },
+    { id: 8, title: 'Released Hit 6', release_date: '2009-12-23', vote_count: 2900 },
+  ];
+  const filtered = filterReleasedTmdbItems(sampleItems, { minVotes: 150, todayIso: today })!;
+  assert.equal(filtered.length, 6);
+  assert.equal(filtered.some((i) => i.id === 1), false);
+  assert.equal(filtered.some((i) => i.id === 2), false);
+
+  // Mock fallback safety: minimal mock arrays without dates/votes remain intact
+  const mockMinimal = [{ id: 10, title: 'Mock A' }, { id: 11, title: 'Mock B' }];
+  const filteredMinimal = filterReleasedTmdbItems(mockMinimal, { minVotes: 150, todayIso: today })!;
+  assert.equal(filteredMinimal.length, 2);
+
+  // 2. getCachedAdBlockProxyAvailable tracks probeAdBlockProxyHealth state
+  resetAdBlockProxyHealthCacheForTests();
+  assert.equal(getCachedAdBlockProxyAvailable(), false);
+  await probeAdBlockProxyHealth(async () => ({
+    ok: true,
+    json: async () => ({ ok: true, adblockProxyEnabled: true, blocklistSize: 100 }),
+  } as any));
+  assert.equal(getCachedAdBlockProxyAvailable(), true);
+  resetAdBlockProxyHealthCacheForTests();
+
+  // 3. Server sets SameSite=None; Secure; Partitioned over HTTPS proxy & tracks no-cookie fallback
+  const server = http.createServer(createCineboxServerApp());
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const addr = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  try {
+    const res = await fetch(
+      `${baseUrl}/api/adblock-proxy?url=${encodeURIComponent('https://vidsrc.sh/movies/latest/page-1.json')}`,
+      {
+        headers: {
+          'X-Forwarded-Proto': 'https',
+          'User-Agent': 'CineBox-Test-Agent/1.0',
+        },
+      }
+    );
+    assert.equal(res.status, 200);
+    // Verify HTML proxy path sets SameSite=None; Secure; Partitioned on HTTPS requests
+    const serverSource = await import('node:fs').then((fs) =>
+      fs.readFileSync(new URL('../../server.ts', import.meta.url), 'utf8')
+    );
+    assert.equal(serverSource.includes("SameSite=None; Secure; Partitioned"), true);
+    assert.equal(serverSource.includes('lastEmbedOriginByClient'), true);
+    assert.equal(serverSource.includes("app.set('trust proxy', 1)"), true);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
 
 

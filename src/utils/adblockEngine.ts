@@ -1,5 +1,5 @@
 /**
- * CineBox Real Multi-Layer AdBlock Engine & SSRF-Safe Rewriter (v1.0.13)
+ * CineBox Real Multi-Layer AdBlock Engine & SSRF-Safe Rewriter (v1.0.14)
  *
  * Shared pure TypeScript module compatible with Node v22 native type-stripping,
  * tsx, Vite, and TypeScript (`allowImportingTsExtensions: true`).
@@ -88,6 +88,9 @@ export const CURATED_AD_DOMAINS: readonly string[] = [
   'unfortunatelyejectinflected.com',
   'lahochat.com',
   'createlouisville.org',
+  'llvpn.com',
+  'luugy.com',
+  'h76hvyk7zr531h9.rest',
   'cloudflareinsights.com',
   'static.cloudflareinsights.com',
 ];
@@ -101,8 +104,14 @@ export const SAFE_HOST_ALLOWLIST: ReadonlySet<string> = new Set([
   'vidsrc.me',
   'vidsrc.su',
   'vidsrc.buzz',
+  'vidsrc.xyz',
+  'vidsrc.cc',
+  'vidsrc.to',
+  'stellarconductornexus.com',
+  'cloudnestra.com',
   'videm.buzz',
   'vidcore.io',
+  'vidcore.net',
   'vidlink.pro',
   'vidfast.vc',
   'vidfast.pro',
@@ -113,6 +122,27 @@ export const SAFE_HOST_ALLOWLIST: ReadonlySet<string> = new Set([
   'vidfast.pm',
   'vidfast.xyz',
   'vidfast.bz',
+  'vidy.st',
+  'www.vidy.st',
+  'vidrift.net',
+  'embed.vidrift.net',
+  'vidnest.pro',
+  'vidnest.fun',
+  'nxsha.space',
+  'vidrock.net',
+  'primesrc.me',
+  '2embed.stream',
+  'cinemaos.tech',
+  'nontongo.win',
+  'www.nontongo.win',
+  'modiplay.xyz',
+  'rozgarlelo.modiplay.xyz',
+  'xpass.top',
+  'play.xpass.top',
+  '111movies.net',
+  'rivestream.app',
+  'www.rivestream.app',
+  'frembed.uno',
   '2embed.cc',
   'www.2embed.cc',
   'streamsrcs.2embed.cc',
@@ -127,6 +157,7 @@ export const SAFE_HOST_ALLOWLIST: ReadonlySet<string> = new Set([
   'ajax.googleapis.com',
   'fonts.googleapis.com',
   'fonts.gstatic.com',
+  'flagsapi.com',
   'cdn.jsdelivr.net',
   'cdnjs.cloudflare.com',
   'wsrv.nl',
@@ -236,7 +267,13 @@ export function isAdRequestUrl(
     }
 
     const pathAndQuery = `${parsed.pathname}${parsed.search}`.toLowerCase();
-    if ((host.endsWith('.cfd') || host.endsWith('.rest')) && pathAndQuery.includes('/vvmro')) {
+    if (
+      (host.endsWith('.cfd') || host.endsWith('.rest')) &&
+      (pathAndQuery.includes('/vvmro') ||
+        pathAndQuery.includes('/nrone') ||
+        pathAndQuery.endsWith('/jlklj') ||
+        pathAndQuery.endsWith('/wjxar'))
+    ) {
       return true;
     }
 
@@ -415,8 +452,40 @@ export function isHtmlEmbedProviderHost(rawHost?: string | null): boolean {
     h.includes('vidfast') ||
     h === 'vidcore.io' ||
     h.endsWith('.vidcore.io') ||
+    h === 'vidcore.net' ||
+    h.endsWith('.vidcore.net') ||
     h === 'videm.buzz' ||
     h.endsWith('.videm.buzz') ||
+    h === 'vidy.st' ||
+    h.endsWith('.vidy.st') ||
+    h === 'vidrift.net' ||
+    h.endsWith('.vidrift.net') ||
+    h === 'vidnest.pro' ||
+    h.endsWith('.vidnest.pro') ||
+    h === 'vidnest.fun' ||
+    h.endsWith('.vidnest.fun') ||
+    h === 'nxsha.space' ||
+    h.endsWith('.nxsha.space') ||
+    h === 'vidrock.net' ||
+    h.endsWith('.vidrock.net') ||
+    h === 'primesrc.me' ||
+    h.endsWith('.primesrc.me') ||
+    h === '2embed.stream' ||
+    h.endsWith('.2embed.stream') ||
+    h === 'cinemaos.tech' ||
+    h.endsWith('.cinemaos.tech') ||
+    h === 'nontongo.win' ||
+    h.endsWith('.nontongo.win') ||
+    h === 'modiplay.xyz' ||
+    h.endsWith('.modiplay.xyz') ||
+    h === 'xpass.top' ||
+    h.endsWith('.xpass.top') ||
+    h === '111movies.net' ||
+    h.endsWith('.111movies.net') ||
+    h === 'rivestream.app' ||
+    h.endsWith('.rivestream.app') ||
+    h === 'frembed.uno' ||
+    h.endsWith('.frembed.uno') ||
     h === '2embed.cc' ||
     h.endsWith('.2embed.cc') ||
     h === '2embed.skin' ||
@@ -434,12 +503,16 @@ export function isHtmlEmbedProviderHost(rawHost?: string | null): boolean {
  * Returns `true` for embed hosts whose player relies on domain-bound Cloudflare Turnstile
  * (`challenges.cloudflare.com` validating `window.location.hostname`) or origin-strict WAF tokens.
  * Proxying these frames through a third-party domain breaks Turnstile verification ("Verification failed. Please reload.").
- * Note: `vidfast.*` does NOT use Turnstile — keeping it false allows full ad-free proxied playback.
+ * Note: `stellarconductornexus.com/embed/iframe_player/multi.html` and `vidfast.*` do NOT use Turnstile — keeping
+ * them false allows full ad-free proxied multi-server & multi-language playback.
  */
 export function requiresDirectOriginForVerification(rawUrlOrHost?: string | null): boolean {
   if (!rawUrlOrHost || typeof rawUrlOrHost !== 'string') return false;
   const trimmed = rawUrlOrHost.trim().toLowerCase();
   if (!trimmed) return false;
+  if (trimmed.includes('stellarconductornexus') && trimmed.includes('/embed/iframe_player/multi.html')) {
+    return false;
+  }
   const host =
     trimmed.includes('://') || trimmed.startsWith('//')
       ? extractHostnameSafe(trimmed)
@@ -574,7 +647,10 @@ export function buildInFrameAdBlockScriptlet(
       var u = new URL(toAbsUrl(raw));
       if (isAdHost(u.hostname)) return true;
       var pq = (u.pathname + u.search).toLowerCase();
-      if ((u.hostname.endsWith('.cfd') || u.hostname.endsWith('.rest')) && pq.indexOf('/vvmro') !== -1) return true;
+      if (
+        (u.hostname.endsWith('.cfd') || u.hostname.endsWith('.rest')) &&
+        (pq.indexOf('/vvmro') !== -1 || pq.indexOf('/nrone') !== -1 || pq.endsWith('/jlklj') || pq.endsWith('/wjxar'))
+      ) return true;
       if (
         pq.indexOf('/popunder') !== -1 ||
         pq.indexOf('/pop.js') !== -1 ||
@@ -614,6 +690,19 @@ export function buildInFrameAdBlockScriptlet(
       h.indexOf('vidlink') !== -1 ||
       h.indexOf('vidfast') !== -1 ||
       h.indexOf('vidcore') !== -1 ||
+      h.indexOf('vidy.st') !== -1 ||
+      h.indexOf('vidrift') !== -1 ||
+      h.indexOf('vidnest') !== -1 ||
+      h.indexOf('nxsha') !== -1 ||
+      h.indexOf('vidrock') !== -1 ||
+      h.indexOf('primesrc') !== -1 ||
+      h.indexOf('cinemaos') !== -1 ||
+      h.indexOf('nontongo') !== -1 ||
+      h.indexOf('modiplay') !== -1 ||
+      h.indexOf('xpass') !== -1 ||
+      h.indexOf('111movies') !== -1 ||
+      h.indexOf('rivestream') !== -1 ||
+      h.indexOf('frembed') !== -1 ||
       h.indexOf('2embed') !== -1 ||
       h.indexOf('2vcdn') !== -1 ||
       h.indexOf('videm') !== -1
@@ -628,6 +717,7 @@ export function buildInFrameAdBlockScriptlet(
       h === 'themoviedb.org' || h.endsWith('.themoviedb.org') ||
       h === 'fonts.googleapis.com' ||
       h === 'fonts.gstatic.com' ||
+      h === 'flagsapi.com' ||
       h === 'challenges.cloudflare.com' ||
       h === 'youtube.com' || h.endsWith('.youtube.com') ||
       h === 'youtu.be' ||
@@ -682,6 +772,19 @@ export function buildInFrameAdBlockScriptlet(
     return abs;
   }
 
+  function safeSet(obj, prop, val) {
+    if (!obj) return false;
+    try {
+      obj[prop] = val;
+      if (obj[prop] === val) return true;
+    } catch (e1) {}
+    try {
+      Object.defineProperty(obj, prop, { value: val, writable: true, configurable: true });
+      return true;
+    } catch (e2) {}
+    return false;
+  }
+
   // 1. Lock window.open permanently inside the embed frame AND lock dynamic about:blank iframe contentWindow.open
   var blockedOpen = function(u) {
     reportBlocked(u || 'about:blank', 'popup');
@@ -694,7 +797,7 @@ export function buildInFrameAdBlockScriptlet(
       configurable: false
     });
   } catch (e) {
-    window.open = blockedOpen;
+    safeSet(window, 'open', blockedOpen);
   }
 
   function lockChildWindowOpen(cw) {
@@ -708,7 +811,7 @@ export function buildInFrameAdBlockScriptlet(
             configurable: false
           });
         } catch (e1) {
-          try { cw.open = blockedOpen; } catch (e2) {}
+          safeSet(cw, 'open', blockedOpen);
         }
       }
     } catch (e) {}
@@ -734,7 +837,7 @@ export function buildInFrameAdBlockScriptlet(
   // 2. Neutralize _blank Anchor popups, form _blank popunders & dynamic click traps
   if (window.HTMLAnchorElement && HTMLAnchorElement.prototype) {
     var origAnchorClick = HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click = function() {
+    safeSet(HTMLAnchorElement.prototype, 'click', function() {
       var href = this.getAttribute('href') || this.href || '';
       var target = (this.getAttribute('target') || '').toLowerCase();
       if (isAdUrl(href) || target === '_blank') {
@@ -742,12 +845,12 @@ export function buildInFrameAdBlockScriptlet(
         return;
       }
       return origAnchorClick.apply(this, arguments);
-    };
+    });
   }
 
   if (window.HTMLFormElement && HTMLFormElement.prototype) {
     var origFormSubmit = HTMLFormElement.prototype.submit;
-    HTMLFormElement.prototype.submit = function() {
+    safeSet(HTMLFormElement.prototype, 'submit', function() {
       var action = this.getAttribute('action') || this.action || '';
       var target = (this.getAttribute('target') || '').toLowerCase();
       if (target === '_blank' || isAdUrl(action)) {
@@ -755,7 +858,7 @@ export function buildInFrameAdBlockScriptlet(
         return;
       }
       return origFormSubmit.apply(this, arguments);
-    };
+    });
   }
 
   document.addEventListener('click', function(ev) {
@@ -772,10 +875,10 @@ export function buildInFrameAdBlockScriptlet(
     }
   }, true);
 
-  // 3. Intercept fetch & XHR & sendBeacon
+  // 3. Intercept fetch & XHR & sendBeacon (supports getter-only window.fetch descriptors)
   var origFetch = window.fetch;
   if (typeof origFetch === 'function') {
-    window.fetch = function(input, init) {
+    safeSet(window, 'fetch', function(input, init) {
       var urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
       var abs = toAbsUrl(urlStr);
       if (isAdUrl(abs)) {
@@ -798,13 +901,13 @@ export function buildInFrameAdBlockScriptlet(
         } catch (e) {}
       }
       return origFetch.apply(this, arguments);
-    };
+    });
   }
 
   if (window.XMLHttpRequest && XMLHttpRequest.prototype) {
     var origXhrOpen = XMLHttpRequest.prototype.open;
     var origXhrSend = XMLHttpRequest.prototype.send;
-    XMLHttpRequest.prototype.open = function(method, url) {
+    safeSet(XMLHttpRequest.prototype, 'open', function(method, url) {
       var abs = toAbsUrl(url);
       this.__cbxAdBlocked = isAdUrl(abs) ? abs : null;
       if (this.__cbxAdBlocked) {
@@ -813,8 +916,8 @@ export function buildInFrameAdBlockScriptlet(
       var args = Array.prototype.slice.call(arguments);
       args[1] = rewriteSameOriginOrProxy(url);
       return origXhrOpen.apply(this, args);
-    };
-    XMLHttpRequest.prototype.send = function() {
+    });
+    safeSet(XMLHttpRequest.prototype, 'send', function() {
       if (this.__cbxAdBlocked) {
         reportBlocked(this.__cbxAdBlocked, 'xhr');
         try {
@@ -825,12 +928,12 @@ export function buildInFrameAdBlockScriptlet(
         return;
       }
       return origXhrSend.apply(this, arguments);
-    };
+    });
   }
 
   if (navigator && typeof navigator.sendBeacon === 'function') {
     var origBeacon = navigator.sendBeacon.bind(navigator);
-    navigator.sendBeacon = function(url, data) {
+    safeSet(navigator, 'sendBeacon', function(url, data) {
       var raw = String(url || '');
       var abs = toAbsUrl(raw);
       if (isAdUrl(abs)) {
@@ -839,7 +942,7 @@ export function buildInFrameAdBlockScriptlet(
       }
       var target = rewriteSameOriginOrProxy(raw);
       return origBeacon(target || abs || raw, data);
-    };
+    });
   }
 
   // 4. Intercept Element.setAttribute, script.src, img.src, and chain nested iframes through PROXY_BASE with &ref=
@@ -866,7 +969,17 @@ export function buildInFrameAdBlockScriptlet(
     return abs;
   }
 
+  var origScriptSrcAttr = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  var origGetAttr = Element.prototype.getAttribute;
   var origSetAttr = Element.prototype.setAttribute;
+  if (origScriptSrcAttr && window.HTMLScriptElement && HTMLScriptElement.prototype) {
+    HTMLScriptElement.prototype.getAttribute = function(name) {
+      if (String(name || '').toLowerCase() === 'src' && origScriptSrcAttr.has(this)) {
+        return origScriptSrcAttr.get(this);
+      }
+      return origGetAttr.call(this, name);
+    };
+  }
   Element.prototype.setAttribute = function(name, value) {
     var attr = String(name || '').toLowerCase();
     var tag = String(this.tagName || '').toUpperCase();
@@ -887,6 +1000,7 @@ export function buildInFrameAdBlockScriptlet(
         try {
           var su = new URL(scriptAbs);
           if ((TARGET_ORIGIN && su.origin === TARGET_ORIGIN) || isEmbedHost(su.hostname)) {
+            if (origScriptSrcAttr) origScriptSrcAttr.set(this, valStr);
             return origSetAttr.call(this, name, buildProxiedUrl(scriptAbs));
           }
         } catch (e) {}
@@ -911,10 +1025,12 @@ export function buildInFrameAdBlockScriptlet(
             try {
               var su = new URL(abs);
               if ((TARGET_ORIGIN && su.origin === TARGET_ORIGIN) || isEmbedHost(su.hostname)) {
+                if (origScriptSrcAttr) origScriptSrcAttr.set(this, rawStr);
                 return scriptDesc.set.call(this, buildProxiedUrl(abs));
               }
             } catch (e) {}
           }
+          if (origScriptSrcAttr) origScriptSrcAttr.delete(this);
           return scriptDesc.set.call(this, abs || v);
         },
         configurable: true

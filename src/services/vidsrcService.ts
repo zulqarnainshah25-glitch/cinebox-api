@@ -471,8 +471,52 @@ export async function fetchVidSrcLatestFeed(
   const fetchFn = customFetch || fetch;
 
   // 1. In browser runtime (when not running unit tests with customFetch),
-  // fetch live latest items from TMDb so posters & titles 100% match, with VidSrc.sh playback URLs
+  // fetch live latest catalog from vidsrc.sh via /api/adblock-proxy (zero CORS, guaranteed indexed on vidsrc.sh),
+  // enrich with TMDb posters/titles, and fall back to filtered TMDb Now Playing / On The Air if needed.
   if (!customFetch && typeof window !== 'undefined') {
+    try {
+      const proxyFeedUrl = `/api/adblock-proxy?url=${encodeURIComponent(endpoint)}`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      let res: Response | null = null;
+      try {
+        res = await fetch(proxyFeedUrl, { method: 'GET', signal: controller.signal });
+      } catch {
+        res = null;
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (res && res.ok) {
+        const json = await res.json().catch(() => null);
+        const parsed = parseVidSrcLatestFeed(json, mediaType);
+        if (parsed.ok && parsed.items.length > 0) {
+          const candidates = parsed.items.slice(0, 12);
+          await Promise.all(
+            candidates.map(async (item) => {
+              const tmdbData = await fetchTmdbMediaById(item.tmdbId, mediaType).catch(() => null);
+              if (tmdbData) {
+                if (tmdbData.posterUrl) item.posterUrl = tmdbData.posterUrl;
+                if (tmdbData.title) item.title = tmdbData.title;
+                if (tmdbData.year) item.year = tmdbData.year;
+              }
+            })
+          );
+          const withPosters = candidates.filter(
+            (item) => item.posterUrl && !item.posterUrl.startsWith('data:image/svg+xml')
+          );
+          if (withPosters.length >= 6) {
+            return { ok: true, items: withPosters, errorMessage: null };
+          }
+          if (candidates.length >= 6) {
+            return { ok: true, items: candidates, errorMessage: null };
+          }
+        }
+      }
+    } catch {
+      // fall through to filtered TMDb fallback
+    }
+
     try {
       const tmdbItems =
         mediaType === 'tv'
@@ -498,7 +542,7 @@ export async function fetchVidSrcLatestFeed(
         return { ok: true, items, errorMessage: null };
       }
     } catch {
-      // fallback to vidsrc.sh endpoint
+      // fallback to direct vidsrc.sh endpoint
     }
   }
 

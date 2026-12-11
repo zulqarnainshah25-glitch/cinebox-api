@@ -14,14 +14,13 @@ import {
 } from './adblockEngine';
 
 /**
- * CineBox Robust Real Iframe Video AdBlocker Utility (v1.0.13)
+ * CineBox Robust Real Iframe Video AdBlocker Utility (v1.0.14)
  *
  * Dual-layer real adblocker across ALL third-party embed video sources
- * (`VidSrc.sh`, `VidLink.pro`, `VidFast`, `2Embed`, and Custom Embeds):
- * - Web: Routes non-Turnstile embeds (`VidLink.pro`, `2Embed`, Custom) through SSRF-hardened
- *   `/api/adblock-proxy` with fast DNS/static-asset caching + prewarm, while preserving genuine
- *   browser origin + Smart Click-Shield/focus/redirect guards for Cloudflare Turnstile providers
- *   (`VidSrc.sh`, `VidFast`) so verification never fails.
+ * (`VidSrc.sh` Multi-Server/Hindi Hub, `VidLink.pro`, `VidFast`, `2Embed`, and Custom Embeds):
+ * - Web: Upgrades `VidSrc.sh` Source 1 automatically to VidSrc.sh's official Turnstile-free Multi-Server &
+ *   Multi-Language hub (`multi.html`, 20 servers + Hindi/Tamil/Telugu/Arabic/Spanish/etc.) and routes embeds
+ *   through SSRF-hardened `/api/adblock-proxy` with fast static caching + prewarm & zero Cloudflare 110200 errors.
  * - Android Native APK: Backed by `MainActivity.java` WebView interception + HTML scriptlet injection +
  *   `onCreateWindow -> false` using bundled `adblock_domains.txt` across all sources.
  * - Non-embed direct `.mp4`/`.m3u8` streams, Live TV, and official YouTube links remain untouched.
@@ -230,7 +229,13 @@ export function isAdServingRequestUrl(rawUrl?: string | null, depth: number = 0)
     }
 
     const pathAndQuery = `${parsed.pathname}${parsed.search}`.toLowerCase();
-    if ((host.endsWith('.cfd') || host.endsWith('.rest')) && pathAndQuery.includes('/vvmro')) {
+    if (
+      (host.endsWith('.cfd') || host.endsWith('.rest')) &&
+      (pathAndQuery.includes('/vvmro') ||
+        pathAndQuery.includes('/nrone') ||
+        pathAndQuery.endsWith('/jlklj') ||
+        pathAndQuery.endsWith('/wjxar'))
+    ) {
       return true;
     }
 
@@ -563,6 +568,67 @@ export interface IframeRequestInterceptorOptions {
  *
  * Returns a deterministic cleanup callback that restores every native prototype & listener immediately on disable or unmount.
  */
+function safePatchProperty(
+  target: any,
+  prop: string,
+  replacement: any
+): (() => void) | null {
+  if (!target) return null;
+  let ownDescriptor: PropertyDescriptor | undefined;
+  try {
+    ownDescriptor = Object.getOwnPropertyDescriptor(target, prop);
+  } catch {
+    ownDescriptor = undefined;
+  }
+  const previousValue = target[prop];
+  let patched = false;
+
+  try {
+    target[prop] = replacement;
+    patched = true;
+  } catch {
+    patched = false;
+  }
+
+  if (!patched) {
+    try {
+      Object.defineProperty(target, prop, {
+        value: replacement,
+        writable: true,
+        configurable: true,
+        enumerable: ownDescriptor ? ownDescriptor.enumerable : true,
+      });
+      patched = true;
+    } catch {
+      return null;
+    }
+  }
+
+  return () => {
+    try {
+      if (ownDescriptor) {
+        if (ownDescriptor.configurable) {
+          Object.defineProperty(target, prop, ownDescriptor);
+        } else if (ownDescriptor.writable) {
+          target[prop] = previousValue;
+        }
+      } else {
+        try {
+          delete target[prop];
+        } catch {
+          try {
+            target[prop] = previousValue;
+          } catch {
+            // ignore non-writable fallback
+          }
+        }
+      }
+    } catch {
+      // ignore non-restorable host descriptors
+    }
+  };
+}
+
 export function createIframeRequestInterceptor(options: IframeRequestInterceptorOptions): () => void {
   const {
     enabled,
@@ -588,42 +654,44 @@ export function createIframeRequestInterceptor(options: IframeRequestInterceptor
     onAdBlocked?.(url, kind);
   };
 
-  // 1. Intercept window.fetch for ad-serving URLs
+  // 1. Intercept window.fetch for ad-serving URLs (supports getter-only Window.fetch descriptors)
   const originalFetch = typeof win.fetch === 'function' ? win.fetch.bind(win) : null;
-  if (originalFetch) {
-    win.fetch = async (input: any, init?: any) => {
-      const rawUrl =
-        typeof input === 'string'
-          ? input
-          : input && typeof input.url === 'string'
-          ? input.url
-          : String(input || '');
+  const restoreFetch = originalFetch
+    ? safePatchProperty(win, 'fetch', async (input: any, init?: any) => {
+        const rawUrl =
+          typeof input === 'string'
+            ? input
+            : input && typeof input.url === 'string'
+            ? input.url
+            : String(input || '');
 
-      if (isAdServingRequestUrl(rawUrl)) {
-        recordBlock(rawUrl, 'fetch');
-        if (typeof Response !== 'undefined') {
-          return new Response(null, {
-            status: 204,
-            statusText: 'Blocked by CineBox AdBlocker',
-          });
+        if (isAdServingRequestUrl(rawUrl)) {
+          recordBlock(rawUrl, 'fetch');
+          if (typeof Response !== 'undefined') {
+            return new Response(null, {
+              status: 204,
+              statusText: 'Blocked by CineBox AdBlocker',
+            });
+          }
+          return { ok: true, status: 204, text: async () => '', json: async () => ({}) };
         }
-        return { ok: true, status: 204, text: async () => '', json: async () => ({}) };
-      }
-      return originalFetch(input, init);
-    };
-  }
+        return originalFetch(input, init);
+      })
+    : null;
 
   // 2. Intercept XMLHttpRequest for ad-serving URLs
   const XhrProto = win.XMLHttpRequest?.prototype;
   const originalXhrOpen = XhrProto?.open;
   const originalXhrSend = XhrProto?.send;
+  let restoreXhrOpen: (() => void) | null = null;
+  let restoreXhrSend: (() => void) | null = null;
   if (XhrProto && typeof originalXhrOpen === 'function' && typeof originalXhrSend === 'function') {
-    XhrProto.open = function (method: string, url: string, ...rest: any[]) {
-      (this as any).__cineboxBlockedAdUrl = isAdServingRequestUrl(url) ? String(url) : null;
+    restoreXhrOpen = safePatchProperty(XhrProto, 'open', function (this: any, method: string, url: string, ...rest: any[]) {
+      this.__cineboxBlockedAdUrl = isAdServingRequestUrl(url) ? String(url) : null;
       return originalXhrOpen.call(this, method, url, ...rest);
-    };
-    XhrProto.send = function (body?: any) {
-      const blockedUrl = (this as any).__cineboxBlockedAdUrl;
+    });
+    restoreXhrSend = safePatchProperty(XhrProto, 'send', function (this: any, body?: any) {
+      const blockedUrl = this.__cineboxBlockedAdUrl;
       if (blockedUrl) {
         recordBlock(blockedUrl, 'xhr');
         try {
@@ -636,73 +704,71 @@ export function createIframeRequestInterceptor(options: IframeRequestInterceptor
         return;
       }
       return originalXhrSend.call(this, body);
-    };
+    });
   }
 
   // 3. Intercept navigator.sendBeacon tracking/ad pings
   const navObj = win.navigator;
   const originalSendBeacon =
     navObj && typeof navObj.sendBeacon === 'function' ? navObj.sendBeacon.bind(navObj) : null;
-  if (navObj && originalSendBeacon) {
-    try {
-      navObj.sendBeacon = (url: string | URL, data?: any) => {
-        const rawUrl = String(url || '');
-        if (isAdServingRequestUrl(rawUrl)) {
-          recordBlock(rawUrl, 'fetch');
-          return true;
-        }
-        return originalSendBeacon(url, data);
-      };
-    } catch {
-      // ignore read-only navigator environments
-    }
-  }
+  const restoreSendBeacon =
+    navObj && originalSendBeacon
+      ? safePatchProperty(navObj, 'sendBeacon', (url: string | URL, data?: any) => {
+          const rawUrl = String(url || '');
+          if (isAdServingRequestUrl(rawUrl)) {
+            recordBlock(rawUrl, 'fetch');
+            return true;
+          }
+          return originalSendBeacon(url, data);
+        })
+      : null;
 
   // 4. Intercept Element.prototype.setAttribute('src' | 'href', ...) for dynamic ad script/iframe/pixel injection
   const ElementProto = win.Element?.prototype;
   const originalSetAttribute = ElementProto?.setAttribute;
-  if (ElementProto && typeof originalSetAttribute === 'function') {
-    ElementProto.setAttribute = function (name: string, value: string) {
-      const attrName = String(name || '').toLowerCase();
-      if (attrName === 'src' || attrName === 'href') {
-        const tag = String((this as any).tagName || '').toUpperCase();
-        if ((tag === 'SCRIPT' || tag === 'IFRAME' || tag === 'IMG' || tag === 'A') && isAdServingRequestUrl(value)) {
-          try {
-            originalSetAttribute.call(this, 'data-adblock-hide', 'true');
-          } catch {
-            // ignore
+  const restoreSetAttribute =
+    ElementProto && typeof originalSetAttribute === 'function'
+      ? safePatchProperty(ElementProto, 'setAttribute', function (this: any, name: string, value: string) {
+          const attrName = String(name || '').toLowerCase();
+          if (attrName === 'src' || attrName === 'href') {
+            const tag = String(this.tagName || '').toUpperCase();
+            if ((tag === 'SCRIPT' || tag === 'IFRAME' || tag === 'IMG' || tag === 'A') && isAdServingRequestUrl(value)) {
+              try {
+                originalSetAttribute.call(this, 'data-adblock-hide', 'true');
+              } catch {
+                // ignore
+              }
+              recordBlock(String(value), 'dom-node');
+              return;
+            }
           }
-          recordBlock(String(value), 'dom-node');
-          return;
-        }
-      }
-      return originalSetAttribute.call(this, name, value);
-    };
-  }
+          return originalSetAttribute.call(this, name, value);
+        })
+      : null;
 
   // 5. Intercept window.open popup windows
-  const originalWindowOpen = win.open;
-  win.open = (url?: string | URL) => {
+  const restoreWindowOpen = safePatchProperty(win, 'open', (url?: string | URL) => {
     recordBlock(String(url || 'window.open'), 'popup');
     onPopupHijackDetected?.();
     return null;
-  };
+  });
 
   // 6. Intercept programmatic HTMLAnchorElement.prototype.click() popunder triggers
   const AnchorProto = win.HTMLAnchorElement?.prototype;
   const originalAnchorClick = AnchorProto?.click;
-  if (AnchorProto && typeof originalAnchorClick === 'function') {
-    AnchorProto.click = function () {
-      const href = (this as HTMLAnchorElement).getAttribute?.('href') || (this as HTMLAnchorElement).href || '';
-      const target = ((this as HTMLAnchorElement).getAttribute?.('target') || '').toLowerCase();
-      if (isAdServingRequestUrl(href) || (target === '_blank' && href && !href.includes('youtube.com/watch'))) {
-        recordBlock(href || 'anchor-popup', 'popup');
-        onPopupHijackDetected?.();
-        return;
-      }
-      return originalAnchorClick.call(this);
-    };
-  }
+  const restoreAnchorClick =
+    AnchorProto && typeof originalAnchorClick === 'function'
+      ? safePatchProperty(AnchorProto, 'click', function (this: HTMLAnchorElement) {
+          const href = this.getAttribute?.('href') || this.href || '';
+          const target = (this.getAttribute?.('target') || '').toLowerCase();
+          if (isAdServingRequestUrl(href) || (target === '_blank' && href && !href.includes('youtube.com/watch'))) {
+            recordBlock(href || 'anchor-popup', 'popup');
+            onPopupHijackDetected?.();
+            return;
+          }
+          return originalAnchorClick.call(this);
+        })
+      : null;
 
   // 7. Guard against unsolicited top-level navigation / ad redirects
   const handleBeforeUnload = (ev: any) => {
@@ -809,27 +875,13 @@ export function createIframeRequestInterceptor(options: IframeRequestInterceptor
   }
 
   return () => {
-    if (originalFetch) {
-      win.fetch = originalFetch;
-    }
-    if (XhrProto && originalXhrOpen && originalXhrSend) {
-      XhrProto.open = originalXhrOpen;
-      XhrProto.send = originalXhrSend;
-    }
-    if (navObj && originalSendBeacon) {
-      try {
-        navObj.sendBeacon = originalSendBeacon;
-      } catch {
-        // ignore
-      }
-    }
-    if (ElementProto && originalSetAttribute) {
-      ElementProto.setAttribute = originalSetAttribute;
-    }
-    win.open = originalWindowOpen;
-    if (AnchorProto && originalAnchorClick) {
-      AnchorProto.click = originalAnchorClick;
-    }
+    restoreFetch?.();
+    restoreXhrOpen?.();
+    restoreXhrSend?.();
+    restoreSendBeacon?.();
+    restoreSetAttribute?.();
+    restoreWindowOpen?.();
+    restoreAnchorClick?.();
     win.removeEventListener?.('beforeunload', handleBeforeUnload);
     win.removeEventListener?.('blur', handleWindowBlur);
     doc?.removeEventListener?.('visibilitychange', handleVisibilityChange);
@@ -848,14 +900,37 @@ export const installVidSrcNetworkAdInterceptor = createIframeRequestInterceptor;
 export const installEmbedIframeAdInterceptor = createIframeRequestInterceptor;
 
 /**
+ * Builds the official VidSrc.sh Multi-Server + Multi-Language embed URL (`multi.html`)
+ * hosting 20 servers & 16 languages (Hindi, Tamil, Telugu, Spanish, Arabic, Original, etc.)
+ * without Cloudflare Turnstile so Web browsers run identically to APK Source 1 with AdBlocker ON.
+ */
+export function buildVidSrcMultiServerUrl(params: {
+  tmdbId: string | number;
+  mediaType: 'movie' | 'tv';
+  season?: string | number;
+  episode?: string | number;
+  server?: string;
+}): string {
+  const safeId = Math.max(1, Math.floor(Number(params.tmdbId) || 1));
+  const resolvedServer = (params.server || '').trim() || 'Vidfast';
+  const preferredSrv = `&server=${encodeURIComponent(resolvedServer)}`;
+  if (params.mediaType === 'tv') {
+    const safeSeason = Math.max(1, Math.floor(Number(params.season) || 1));
+    const safeEpisode = Math.max(1, Math.floor(Number(params.episode) || 1));
+    return `https://stellarconductornexus.com/embed/iframe_player/multi.html?id=${safeId}&type=tv&s=${safeSeason}&e=${safeEpisode}&noep=1${preferredSrv}`;
+  }
+  return `https://stellarconductornexus.com/embed/iframe_player/multi.html?id=${safeId}&noep=1${preferredSrv}`;
+}
+
+/**
  * Resolves the effective upstream target URL for an embed slot when Web AdBlocker is ON:
  * - On Android APK (`isNativeAndroidEnv: true`) or when AdBlocker is OFF or backend proxy is unavailable,
  *   returns the sanitized `rawUrl` unchanged (Android `MainActivity.java` handles VidSrc.sh Turnstile+adblock natively).
  * - On Web Browser (`!isNativeAndroidEnv`) when `isAdBlockerEnabled && useBackendProxy`:
- *   Cloudflare Turnstile providers (`vidsrc.sh`, `stellarconductornexus`, `cloudnestra`) fail with Error 110200 if proxied
- *   OR leak un-interceptable `aclib.js` / `*.rest` popups if loaded directly across origins. Therefore, S1 automatically
- *   upgrades to the matching Turnstile-free VidFast HD stream (`/movie/{id}` or `/tv/{id}/{s}/{e}`) which streams
- *   100% ad-free through `/api/adblock-proxy` with verified HLS/DASH playback.
+ *   Cloudflare Turnstile player frames (`vidsrc.sh`, `stellarconductornexus.com/embed/...`) fail with Error 110200
+ *   if proxied OR leak `aclib.js` popups if loaded directly. Therefore, Web Source 1 automatically upgrades to
+ *   VidSrc.sh's official Turnstile-free Multi-Server & Multi-Language Hub (`multi.html`), exposing all 20 servers
+ *   plus Hindi / Tamil / Telugu / Arabic / Spanish / Original language servers 100% ad-free through `/api/adblock-proxy`.
  */
 export function resolveEffectiveEmbedTargetUrl(
   rawUrl?: string | null,
@@ -863,6 +938,7 @@ export function resolveEffectiveEmbedTargetUrl(
     isAdBlockerEnabled?: boolean;
     useBackendProxy?: boolean;
     isNativeAndroidEnv?: boolean;
+    preferredServerName?: string;
   }
 ): string {
   const safe = sanitizeEmbedIframeRequestUrl(rawUrl) || sanitizeSafeUrl(rawUrl) || '';
@@ -877,14 +953,21 @@ export function resolveEffectiveEmbedTargetUrl(
       const parsed = new URL(safe);
       const tvMatch = parsed.pathname.match(/\/embed\/tv\/(\d+)(?:\/(\d+))?(?:\/(\d+))?/i);
       if (tvMatch) {
-        const id = tvMatch[1];
-        const s = tvMatch[2] || '1';
-        const e = tvMatch[3] || '1';
-        return `https://vidfast.vc/tv/${id}/${s}/${e}?theme=10d97b&autoPlay=true&nextButton=true&autoNext=true`;
+        return buildVidSrcMultiServerUrl({
+          tmdbId: tvMatch[1],
+          mediaType: 'tv',
+          season: tvMatch[2] || '1',
+          episode: tvMatch[3] || '1',
+          server: options?.preferredServerName,
+        });
       }
       const movieMatch = parsed.pathname.match(/\/embed\/movie\/(\d+)/i);
       if (movieMatch) {
-        return `https://vidfast.vc/movie/${movieMatch[1]}?theme=10d97b&autoPlay=true&title=true&poster=true`;
+        return buildVidSrcMultiServerUrl({
+          tmdbId: movieMatch[1],
+          mediaType: 'movie',
+          server: options?.preferredServerName,
+        });
       }
     } catch {
       // fall back safely to sanitized rawUrl
@@ -963,6 +1046,10 @@ export async function prewarmAdBlockProxyForEmbed(
 }
 
 let cachedAdblockProxyAvailable: boolean | null = null;
+
+export function getCachedAdBlockProxyAvailable(): boolean {
+  return cachedAdblockProxyAvailable === true;
+}
 
 export function resetAdBlockProxyHealthCacheForTests(): void {
   cachedAdblockProxyAvailable = null;

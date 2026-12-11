@@ -54,6 +54,7 @@ import {
   CLICK_SHIELD_REARM_IDLE_MS,
   CLICK_SHIELD_UNLOCK_WINDOW_MS,
   createIframeRequestInterceptor,
+  getCachedAdBlockProxyAvailable,
   getCleanIframeAttributes,
   getEmbedAdBlockerIframeAttributes,
   parseAdBlockTelemetryMessage,
@@ -120,6 +121,9 @@ interface VideoPlayerModalProps {
   offlineDownload?: DownloadItem | null;
   isInWatchlist: boolean;
   isAdminUnlocked?: boolean;
+  initialViewMode?: 'detail' | 'watch';
+  onNavigateToWatch?: () => void;
+  onBackFromWatch?: () => void;
   onClose: () => void;
   onStartDownload?: (
     movie: MovieItem,
@@ -146,6 +150,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   offlineDownload,
   isInWatchlist,
   isAdminUnlocked = false,
+  initialViewMode = 'detail',
+  onNavigateToWatch,
+  onBackFromWatch,
   onClose,
   onToggleWatchlist,
   onProgressUpdate,
@@ -276,9 +283,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [isSavingLink, setIsSavingLink] = useState<boolean>(false);
   const [linkSaveMessage, setLinkSaveMessage] = useState<string | null>(null);
 
+  const isNativeAndroidEnv = detectAppPlatform() === 'Android';
+
   // AdBlocker defaults to ON; backed by real SSRF-safe /api/adblock-proxy (Web) + native WebView blocker (Android)
   const [isVidSrcAdBlockerEnabled, setIsVidSrcAdBlockerEnabled] = useState<boolean>(true);
-  const [isWebAdblockProxyReady, setIsWebAdblockProxyReady] = useState<boolean>(false);
+  const [isWebAdblockProxyReady, setIsWebAdblockProxyReady] = useState<boolean>(
+    () => !isNativeAndroidEnv && getCachedAdBlockProxyAvailable()
+  );
   const [isClickShieldArmed, setIsClickShieldArmed] = useState<boolean>(false);
   const [blockedAdsCount, setBlockedAdsCount] = useState<number>(0);
   const [adBlockToast, setAdBlockToast] = useState<string | null>(null);
@@ -286,14 +297,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const shieldRearmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shieldUnlockedUntilRef = useRef<number>(0);
   const userManuallySelectedServerRef = useRef<boolean>(false);
-
-  const isNativeAndroidEnv = detectAppPlatform() === 'Android';
+  const [vidSrcMultiServerName, setVidSrcMultiServerName] = useState<'Vidfast' | 'Hindi' | null>(null);
   const currentSelectedEmbedUrl =
     (plan.embedServers.find((s) => s.id === selectedEmbedId) || plan.embedServers[0])?.url || '';
   const effectiveSelectedEmbedUrl = resolveEffectiveEmbedTargetUrl(currentSelectedEmbedUrl, {
     isAdBlockerEnabled: isVidSrcAdBlockerEnabled,
     useBackendProxy: isWebAdblockProxyReady && !isNativeAndroidEnv,
     isNativeAndroidEnv,
+    preferredServerName: vidSrcMultiServerName || undefined,
   });
   const isTurnstileDirectEmbed =
     !isNativeAndroidEnv && requiresDirectOriginForVerification(effectiveSelectedEmbedUrl);
@@ -313,6 +324,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           isAdBlockerEnabled: isVidSrcAdBlockerEnabled,
           useBackendProxy: res.available,
           isNativeAndroidEnv,
+          preferredServerName: vidSrcMultiServerName || undefined,
         });
         const currentDirectTurnstile = requiresDirectOriginForVerification(upgradedTarget);
         setIsClickShieldArmed(!res.available || currentDirectTurnstile);
@@ -436,7 +448,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   // Direct HTML5, HLS & On-Demand Theater Player Modal State
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const playerContainerRef = useRef<HTMLDivElement | null>(null);
-  const [isPlayerModalOpen, setIsPlayerModalOpen] = useState<boolean>(Boolean(offlineDownload));
+  const [isPlayerModalOpen, setIsPlayerModalOpen] = useState<boolean>(
+    initialViewMode === 'watch' || Boolean(offlineDownload)
+  );
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [hasPlaybackStarted, setHasPlaybackStarted] = useState<boolean>(false);
   const [shareStatusNotice, setShareStatusNotice] = useState<string | null>(null);
@@ -467,6 +481,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   useEffect(() => {
     isPlayerModalOpenRef.current = isPlayerModalOpen;
   }, [isPlayerModalOpen]);
+
+  useEffect(() => {
+    const shouldOpen = initialViewMode === 'watch' || Boolean(offlineDownload);
+    setIsPlayerModalOpen(shouldOpen);
+    isPlayerModalOpenRef.current = shouldOpen;
+    if (shouldOpen) {
+      setHasPlaybackStarted(true);
+    }
+  }, [initialViewMode, offlineDownload]);
 
   useEffect(() => {
     isFullscreenRef.current = isFullscreen;
@@ -772,8 +795,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
       if (isPlayerModalOpenRef.current) {
         pushedPlayerHistoryRef.current = false;
-        setIsPlayerModalOpen(false);
-        isPlayerModalOpenRef.current = false;
+        if (!onBackFromWatch) {
+          setIsPlayerModalOpen(false);
+          isPlayerModalOpenRef.current = false;
+        }
         lockScreenOrientationSafely('portrait').catch(() => {});
       }
     };
@@ -913,6 +938,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       offlineDownload ? 'direct' : pakDetected ? 'pak-drama' : 'embed'
     );
     userManuallySelectedServerRef.current = false;
+    setVidSrcMultiServerName(null);
     setSelectedEmbedId(
       movieLink?.stream_url ? 'custom-supabase' : PREFERRED_EMBED_SERVER_ID
     );
@@ -937,7 +963,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setCustomLang(movieLink?.language || movie.language || 'English');
     setLinkSaveMessage(null);
     setActiveDrawer('none');
-    setIsPlayerModalOpen(Boolean(offlineDownload));
+    setIsPlayerModalOpen(initialViewMode === 'watch' || Boolean(offlineDownload));
     setIsFullscreen(false);
     failedEmbedServerIdsRef.current.clear();
     pendingResumeTimeRef.current = null;
@@ -971,10 +997,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setVidsrcInfoState(result);
     setIsLoadingVidsrcInfo(false);
 
-    if (!result.ok && !movieLink?.stream_url && !userManuallySelectedServerRef.current) {
-      setSelectedEmbedId((prev) =>
-        prev === 'auto-server-1' ? PREFERRED_EMBED_SERVER_ID : prev
-      );
+    if (
+      isNativeAndroidEnv &&
+      result.notAvailable &&
+      !movieLink?.stream_url &&
+      !userManuallySelectedServerRef.current
+    ) {
+      setSelectedEmbedId((prev) => (prev === 'auto-server-1' ? 'auto-server-vidlink' : prev));
     }
   };
 
@@ -1002,10 +1031,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         if (!active) return;
         setVidsrcInfoState(res);
         setIsLoadingVidsrcInfo(false);
-        if (!res.ok && !movieLink?.stream_url && !userManuallySelectedServerRef.current) {
-          setSelectedEmbedId((prev) =>
-            prev === 'auto-server-1' ? PREFERRED_EMBED_SERVER_ID : prev
-          );
+        if (
+          isNativeAndroidEnv &&
+          res.notAvailable &&
+          !movieLink?.stream_url &&
+          !userManuallySelectedServerRef.current
+        ) {
+          setSelectedEmbedId((prev) => (prev === 'auto-server-1' ? 'auto-server-vidlink' : prev));
         }
       })
       .catch(() => {
@@ -1317,11 +1349,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   const handleOpenPlayerModal = () => {
     setHasPlaybackStarted(true);
-    setIsPlayerModalOpen(true);
-    isPlayerModalOpenRef.current = true;
     if (isVidSrcAdBlockerEnabled) {
       armClickShieldImmediately();
     }
+    if (onNavigateToWatch) {
+      onNavigateToWatch();
+      return;
+    }
+    setIsPlayerModalOpen(true);
+    isPlayerModalOpenRef.current = true;
     if (typeof window !== 'undefined' && !pushedPlayerHistoryRef.current) {
       try {
         window.history.pushState(
@@ -1339,9 +1375,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (isFullscreenRef.current) {
       handleExitFullscreen();
     }
+    lockScreenOrientationSafely('portrait').catch(() => {});
+    if (onBackFromWatch) {
+      onBackFromWatch();
+      return;
+    }
     setIsPlayerModalOpen(false);
     isPlayerModalOpenRef.current = false;
-    lockScreenOrientationSafely('portrait').catch(() => {});
     if (pushedPlayerHistoryRef.current && typeof window !== 'undefined') {
       pushedPlayerHistoryRef.current = false;
       suppressPopstateCountRef.current += 1;
@@ -1535,6 +1575,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     isAdBlockerEnabled: isVidSrcAdBlockerEnabled,
     useBackendProxy: isWebAdblockProxyReady && !isNativeAndroidEnv,
     isNativeAndroidEnv,
+    preferredServerName: vidSrcMultiServerName || undefined,
   });
 
   const cleanIframeAttrs = getCleanIframeAttributes(
@@ -2328,7 +2369,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-[11px] font-semibold text-[#10d97b] truncate">
                 {playerMode === 'embed'
-                  ? `${activeFriendlySourceName} · ${activeEmbedServer?.providerName || 'Stream'}`
+                  ? activeEmbedServer?.id === 'auto-server-1' && !isNativeAndroidEnv
+                    ? `${activeFriendlySourceName} · Multi-Server${vidSrcMultiServerName === 'Hindi' ? ' (Hindi)' : ' & Hindi'}`
+                    : `${activeFriendlySourceName} · ${activeEmbedServer?.providerName || 'Stream'}`
                   : playerMode === 'pak-drama'
                   ? `Pak Drama${
                       pakDramaStreams[activePakStreamIdx]?.durationFormatted
@@ -2393,6 +2436,24 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     );
                   })}
                 </div>
+              )}
+
+              {playerMode === 'embed' && !isNativeAndroidEnv && activeEmbedServer?.id === 'auto-server-1' && (
+                <button
+                  type="button"
+                  data-testid="source1-quick-hindi-btn"
+                  onClick={() =>
+                    setVidSrcMultiServerName((prev) => (prev === 'Hindi' ? 'Vidfast' : 'Hindi'))
+                  }
+                  title="Switch Source 1 directly to Hindi Audio (or click 'Select a server' inside player for 20 servers & 16 languages)"
+                  className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border transition-colors min-h-[34px] shrink-0 ${
+                    vidSrcMultiServerName === 'Hindi'
+                      ? 'bg-[#10d97b] text-slate-950 border-[#10d97b]'
+                      : 'bg-slate-800/90 hover:bg-slate-700 border-[#10d97b]/50 text-[#10d97b]'
+                  }`}
+                >
+                  {vidSrcMultiServerName === 'Hindi' ? 'Hindi ON' : 'Hindi Audio'}
+                </button>
               )}
 
               {playerMode === 'embed' && (
@@ -2538,7 +2599,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               </div>
             )}
 
-            {!isLoadingVidsrcInfo && vidsrcInfoState?.notAvailable && (
+            {isNativeAndroidEnv && !isLoadingVidsrcInfo && vidsrcInfoState?.notAvailable && (
               <div
                 data-testid="vidsrc-not-available-banner"
                 role="alert"
@@ -2547,7 +2608,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                   <div className="text-xs font-bold text-amber-200">
-                    Source 1 (VidSrc.sh) unavailable (404) — Preferred Source 2 (VidLink.pro) Active
+                    Source 1 (VidSrc.sh) unavailable (404) — Backup Source 2 (VidLink.pro) Active
                   </div>
                 </div>
                 <button
@@ -2622,7 +2683,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 setSelectedEmbedId(serverId);
                 setPlayerMode('embed');
               }}
-              onSelectTrailer={() => setPlayerMode('trailer')}
+              onSelectTrailer={() => {
+                setPlayerMode('trailer');
+                handleOpenPlayerModal();
+              }}
               onTriggerAutoFailover={handleTriggerAutoFailover}
             />
 

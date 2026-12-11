@@ -218,7 +218,32 @@ export function createCineboxServerApp() {
   void refreshRemoteBlocklistSafely();
 
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
+
+  const lastEmbedOriginByClient = new Map<string, { origin: string; expiresAt: number }>();
+
+  const rememberClientEmbedOrigin = (clientKey: string, origin: string) => {
+    if (!clientKey || !origin) return;
+    if (lastEmbedOriginByClient.size > 500) {
+      lastEmbedOriginByClient.clear();
+    }
+    lastEmbedOriginByClient.set(clientKey, {
+      origin,
+      expiresAt: Date.now() + 10 * 60 * 1000,
+    });
+  };
+
+  const readClientEmbedOrigin = (clientKey: string): string => {
+    if (!clientKey) return '';
+    const entry = lastEmbedOriginByClient.get(clientKey);
+    if (!entry) return '';
+    if (Date.now() > entry.expiresAt) {
+      lastEmbedOriginByClient.delete(clientKey);
+      return '';
+    }
+    return entry.origin;
+  };
 
   const staticAssetCache = new Map<
     string,
@@ -506,9 +531,16 @@ export function createCineboxServerApp() {
         try {
           const parsedFinal = new URL(currentUrl);
           if (isHtmlEmbedProviderHost(parsedFinal.hostname)) {
+            const clientKey = `${clientIp}::${String(req.headers['user-agent'] || '').slice(0, 120)}`;
+            rememberClientEmbedOrigin(clientKey, parsedFinal.origin);
+            const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+            const isHttps = Boolean(req.secure || forwardedProto.includes('https'));
+            const cookieAttrs = isHttps
+              ? 'Path=/; HttpOnly; SameSite=None; Secure; Partitioned'
+              : 'Path=/; HttpOnly; SameSite=Lax';
             res.setHeader(
               'Set-Cookie',
-              `cbx_embed_origin=${encodeURIComponent(parsedFinal.origin)}; Path=/; HttpOnly; SameSite=Lax`
+              `cbx_embed_origin=${encodeURIComponent(parsedFinal.origin)}; ${cookieAttrs}`
             );
           }
         } catch {
@@ -640,7 +672,7 @@ export function createCineboxServerApp() {
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
       ok: true,
-      version: '1.0.13',
+      version: '1.0.14',
       blocklistSize: activeBlocklistSet.size,
       adblockProxyEnabled: true,
     });
@@ -777,6 +809,15 @@ export function createCineboxServerApp() {
       const cookieOrigin = parseCookieValue(req.headers.cookie, 'cbx_embed_origin');
       if (cookieOrigin) {
         embedOrigin = cookieOrigin;
+      }
+    }
+
+    if (!embedOrigin) {
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const clientKey = `${clientIp}::${String(req.headers['user-agent'] || '').slice(0, 120)}`;
+      const fallbackOrigin = readClientEmbedOrigin(clientKey);
+      if (fallbackOrigin) {
+        embedOrigin = fallbackOrigin;
       }
     }
 

@@ -20,7 +20,7 @@ import {
 
 export type { AlternateLanguageStream, EmbedServerOption, VerifiedAudioTrack };
 
-export const PREFERRED_EMBED_SERVER_ID = 'auto-server-vidlink';
+export const PREFERRED_EMBED_SERVER_ID = 'auto-server-1';
 export const CONTROLS_AUTO_HIDE_MS = 3000;
 export const FULLSCREEN_CONTROLS_AUTO_HIDE_MS = 3000;
 export {
@@ -175,8 +175,8 @@ export function removeRecentSearchQuery(existing: string[], queryToRemove: strin
 
 /**
  * Builds active Auto-Embed servers for Movies (`movie`) and TV Series (`tv`):
- * - Source 1: VidSrc.sh (`auto-server-1`)
- * - Source 2: VidLink.pro (`auto-server-vidlink` — Preferred Default, verified proxied playback + AdBlocker)
+ * - Source 1: VidSrc.sh (`auto-server-1` — Preferred Default: Multi-Server + Hindi/Multi-Language Hub on Web & APK)
+ * - Source 2: VidLink.pro (`auto-server-vidlink`)
  * - Source 3: VidFast (`auto-server-vidfast`)
  * - Source 4: 2Embed (`auto-server-3`)
  */

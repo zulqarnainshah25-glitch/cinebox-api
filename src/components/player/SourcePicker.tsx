@@ -330,6 +330,8 @@ export const SourcePicker: React.FC<SourcePickerProps> = ({
               title={
                 isDisabled
                   ? `${friendlyLabel} is currently down (${healthDot.label})`
+                  : srv.id === 'auto-server-1'
+                  ? `${friendlyLabel} — VidSrc.sh (20 Servers & Hindi / Multi-Language)`
                   : `${friendlyLabel} — ${srv.providerName || srv.label}`
               }
               onClick={() => {

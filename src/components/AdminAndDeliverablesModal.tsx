@@ -92,6 +92,7 @@ import {
 interface AdminAndDeliverablesModalProps {
   initialTab: 'admin' | 'deliverables' | 'live-tv';
   isAdminUnlocked: boolean;
+  isPageMode?: boolean;
   appConfig: AppConfigRecord;
   movies: MovieItem[];
   onClose: () => void;
@@ -295,6 +296,7 @@ type AdminSectionTab =
 export const AdminAndDeliverablesModal: React.FC<AdminAndDeliverablesModalProps> = ({
   initialTab,
   isAdminUnlocked,
+  isPageMode = false,
   appConfig,
   movies,
   onClose,
@@ -973,11 +975,19 @@ Jawan 2023 Hindi | jawan720 | https://commondatastorage.googleapis.com/gtv-video
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
-      role="dialog"
+      className={
+        isPageMode
+          ? 'min-h-screen bg-[#0b0d12] flex items-start justify-center p-3 sm:p-6 pb-20'
+          : 'fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto'
+      }
+      role={isPageMode ? 'main' : 'dialog'}
       aria-label="Global Admin Command Center"
     >
-      <div className="w-full max-w-5xl rounded-3xl bg-[#121620] border border-slate-700/80 shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+      <div
+        className={`w-full max-w-5xl rounded-3xl bg-[#121620] border border-slate-700/80 shadow-2xl overflow-hidden flex flex-col ${
+          isPageMode ? '' : 'my-auto max-h-[92vh]'
+        }`}
+      >
         {/* Top Modal Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-slate-800 bg-[#0d1017]">
           <div className="flex items-center gap-2.5">

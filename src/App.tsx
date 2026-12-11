@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { App as CapApp } from '@capacitor/app';
 import {
   AlertTriangle,
   Bookmark,
@@ -81,12 +83,14 @@ import {
   sanitizeSearchQuery,
 } from './utils/streamResolver';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
+import { probeAdBlockProxyHealth } from './utils/adblocker';
 import { DownloadsView } from './components/DownloadsView';
 import { ProfileMeView } from './components/ProfileMeView';
 import { AdminAndDeliverablesModal } from './components/AdminAndDeliverablesModal';
 import { PakistaniDramasSection } from './components/PakistaniDramasSection';
 import { VidSrcLatestFeedsSection } from './components/VidSrcLatestFeedsSection';
 import { LiveTvSection } from './components/LiveTvSection';
+import { MovieRouteView } from './components/MovieRouteView';
 import { CineBoxBrandLogo } from './components/CineBoxBrandLogo';
 import { InAppUpdateDialog } from './components/InAppUpdateDialog';
 import { PlatformAuthAndPaywallOverlay } from './components/PlatformAuthAndPaywallOverlay';
@@ -145,8 +149,23 @@ const WATCHLIST_STORAGE_KEY = 'cinebox_watchlist_v2';
 const HISTORY_STORAGE_KEY = 'cinebox_watch_history_v2';
 
 export default function App() {
-  // Navigation & Active Screen State
-  const [activeTab, setActiveTab] = useState<BottomNavTab>('home');
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // Derive active tab & full-page route state directly from URL pathname
+  const activeTab: BottomNavTab = useMemo(() => {
+    if (location.pathname.startsWith('/live')) return 'live';
+    if (location.pathname.startsWith('/search')) return 'search';
+    if (location.pathname.startsWith('/watchlist')) return 'watchlist';
+    if (location.pathname.startsWith('/me')) return 'me';
+    return 'home';
+  }, [location.pathname]);
+
+  const isFullPageRoute =
+    location.pathname.startsWith('/movie/') ||
+    location.pathname.startsWith('/watch/') ||
+    location.pathname.startsWith('/admin');
+
   const [selectedTopCategory, setSelectedTopCategory] = useState<CategoryFilter>('Trending');
   const [movieSubFilter, setMovieSubFilter] = useState<string>('Cinema');
   const [seriesSubFilter, setSeriesSubFilter] = useState<string>('Top Series');
@@ -154,6 +173,9 @@ export default function App() {
   // Search State (Client-Side Proxy + Direct MovieBox API + Recent Searches in localStorage)
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchResults, setSearchResults] = useState<MovieItem[]>([]);
+  const [searchGenreFilter, setSearchGenreFilter] = useState<string>('All');
+  const [searchYearFilter, setSearchYearFilter] = useState<string>('All');
+  const [searchLanguageFilter, setSearchLanguageFilter] = useState<string>('All');
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchProxyUsed, setSearchProxyUsed] = useState<string | null>(null);
@@ -389,7 +411,7 @@ export default function App() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('admin') === '1' || window.location.hash === '#admin') {
-        setAdminModalState({ open: true, tab: 'admin' });
+        navigate('/admin', { replace: true });
       }
       const refFromUrl = extractReferralCodeFromLocation(
         window.location.pathname,
@@ -468,6 +490,10 @@ export default function App() {
         setSearchResults(combined);
       })
       .catch(() => {});
+
+    if (detectAppPlatform() !== 'Android') {
+      void probeAdBlockProxyHealth();
+    }
 
     return () => {
       mounted = false;
@@ -580,13 +606,13 @@ export default function App() {
     if (overrideQuery !== undefined) {
       setSearchQuery(overrideQuery);
     }
-    setActiveTab('search');
+    const q = sanitizeSearchQuery(rawTarget);
+    navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search');
     setIsSearching(true);
     setSearchError(null);
     setSearchProxyUsed(null);
 
     try {
-      const q = sanitizeSearchQuery(rawTarget);
       if (!q) {
         const results = await searchMovies('');
         setSearchResults(results);
@@ -605,12 +631,33 @@ export default function App() {
     }
   };
 
+  // Sync /search?q=... URL query parameter on direct load or browser back/forward
+  useEffect(() => {
+    if (!location.pathname.startsWith('/search')) return;
+    const params = new URLSearchParams(location.search);
+    const urlQuery = sanitizeSearchQuery(params.get('q') || '');
+    if (urlQuery && urlQuery !== searchQuery) {
+      setSearchQuery(urlQuery);
+      setIsSearching(true);
+      searchMovies(urlQuery)
+        .then(setSearchResults)
+        .catch(() => setSearchError('Unable to load search results. Please try again.'))
+        .finally(() => setIsSearching(false));
+    } else if (!urlQuery && searchResults.length === 0 && !isSearching) {
+      setIsSearching(true);
+      searchMovies('')
+        .then(setSearchResults)
+        .catch(() => {})
+        .finally(() => setIsSearching(false));
+    }
+  }, [location.pathname, location.search]);
+
   // 5-Tap Logo Secret Admin Trigger (Works on both Capacitor APK and Website)
   const handleLogoTap = () => {
     const next = logoTapCount + 1;
     if (next >= 5) {
       setLogoTapCount(0);
-      setAdminModalState({ open: true, tab: 'admin' });
+      navigate('/admin');
     } else {
       setLogoTapCount(next);
       if (next >= 3) {
@@ -619,18 +666,9 @@ export default function App() {
     }
   };
 
-  const handleOpenMovie = async (movie: MovieItem) => {
-    const existingOffline = downloads.find(
-      (d) => d.tmdbId === movie.id && d.status === 'completed'
-    );
-    const link = movieLinksMap[movie.id] || (await fetchMovieLinkByTmdbId(movie.id));
-    setActiveMovieLink(link);
-    setPlayingOfflineItem(existingOffline || null);
-    setPlayingMovie(movie);
-
-    // Enrich with full TMDb details (cast, runtime, TV seasons/episodes, watch/providers)
-    fetchMediaDetails(movie).then((enriched) => {
-      setPlayingMovie((current) => (current && current.id === enriched.id ? enriched : current));
+  const handleOpenMovie = (movie: MovieItem) => {
+    navigate(`/movie/${movie.id}?type=${movie.mediaType}`, {
+      state: { movie },
     });
   };
 
@@ -841,16 +879,103 @@ export default function App() {
     [detectedPlatform, loggedInUser]
   );
 
+  // Android Hardware Back Button Handling:
+  // Always navigate back to the previous page first, and only exit the app on Home ('/').
+  const pathnameRef = useRef<string>(location.pathname);
+  const adminModalOpenRef = useRef<boolean>(adminModalState.open);
+  useEffect(() => {
+    pathnameRef.current = location.pathname;
+  }, [location.pathname]);
+  useEffect(() => {
+    adminModalOpenRef.current = adminModalState.open;
+  }, [adminModalState.open]);
+
+  useEffect(() => {
+    let listenerHandle: { remove: () => Promise<void> } | null = null;
+    CapApp.addListener('backButton', ({ canGoBack }) => {
+      if (adminModalOpenRef.current) {
+        setAdminModalState((s) => ({ ...s, open: false }));
+        return;
+      }
+      const currentPath = pathnameRef.current;
+      if (currentPath === '/') {
+        void CapApp.exitApp();
+        return;
+      }
+      if (canGoBack || window.history.length > 1) {
+        navigate(-1);
+      } else {
+        navigate('/', { replace: true });
+      }
+    })
+      .then((handle) => {
+        listenerHandle = handle;
+      })
+      .catch(() => {
+        // Non-Capacitor web environment
+      });
+
+    return () => {
+      if (listenerHandle) {
+        void listenerHandle.remove();
+      }
+    };
+  }, [navigate]);
+
+  // Search Page Filters (Genre, Year, Language)
+  const availableSearchGenres = useMemo(() => {
+    const set = new Set<string>();
+    for (const m of searchResults) {
+      for (const g of m.genres || []) {
+        if (g) set.add(g);
+      }
+    }
+    return ['All', ...Array.from(set).sort()];
+  }, [searchResults]);
+
+  const availableSearchYears = useMemo(() => {
+    const set = new Set<string>();
+    for (const m of searchResults) {
+      if (m.releaseYear) set.add(String(m.releaseYear));
+    }
+    return ['All', ...Array.from(set).sort((a, b) => b.localeCompare(a))];
+  }, [searchResults]);
+
+  const availableSearchLanguages = useMemo(() => {
+    const set = new Set<string>();
+    for (const m of searchResults) {
+      if (m.language) set.add(m.language);
+    }
+    return ['All', ...Array.from(set).sort()];
+  }, [searchResults]);
+
+  const filteredSearchResults = useMemo(() => {
+    return searchResults.filter((m) => {
+      if (searchGenreFilter !== 'All' && !(m.genres || []).includes(searchGenreFilter)) {
+        return false;
+      }
+      if (searchYearFilter !== 'All' && String(m.releaseYear) !== searchYearFilter) {
+        return false;
+      }
+      if (searchLanguageFilter !== 'All' && m.language !== searchLanguageFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [searchResults, searchGenreFilter, searchYearFilter, searchLanguageFilter]);
+
   return (
     <div className="min-h-screen bg-[#0b0d12] text-slate-100 flex flex-col">
       {/* =====================================================================
           FIXED TOP HEADER (WITH ANDROID SAFE-AREA TOP PADDING)
           Stays locked at the top of the viewport while only page content scrolls
          ===================================================================== */}
-      <header
-        data-testid="main-fixed-header"
-        className="fixed top-0 left-0 right-0 z-40 bg-[#0b0d12]/95 backdrop-blur-md border-b border-slate-800/80 px-3 sm:px-6 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-2 shadow-lg shadow-black/40"
-      >
+      {!isFullPageRoute && (
+        <>
+          <header
+            data-testid="main-fixed-header"
+            className="fixed top-0 left-0 right-0 z-40 bg-[#0b0d12]/95 backdrop-blur-md border-b border-slate-800/80 px-3 sm:px-6 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-2 shadow-lg shadow-black/40"
+          >
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 sm:gap-4">
           {/* Brand Logo Button (Tap 5 times to unlock Secret Admin Panel) */}
           <button
@@ -1006,7 +1131,7 @@ export default function App() {
               <button
                 type="button"
                 data-testid="header-admin-console-btn"
-                onClick={() => setAdminModalState({ open: true, tab: 'admin' })}
+                onClick={() => navigate('/admin')}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-950/90 hover:bg-emerald-900 border border-[#10d97b]/60 text-xs font-extrabold text-[#10d97b] shrink-0 whitespace-nowrap"
               >
                 <ShieldCheck className="w-4 h-4" />
@@ -1043,7 +1168,7 @@ export default function App() {
             <button
               type="button"
               data-testid="top-category-tab-live-tv"
-              onClick={() => setActiveTab('live')}
+              onClick={() => navigate('/live')}
               className="whitespace-nowrap shrink-0 transition-colors pb-1 text-rose-400 hover:text-rose-300 font-bold inline-flex items-center gap-1.5"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
@@ -1063,6 +1188,8 @@ export default function App() {
             : 'h-[60px] sm:h-[68px] shrink-0'
         }
       />
+        </>
+      )}
 
       {/* =====================================================================
           TOAST NOTIFICATION BANNER
@@ -1127,8 +1254,11 @@ export default function App() {
             </div>
           )}
 
-        {activeTab === 'home' && (
-          <div className="pb-24 max-w-7xl mx-auto space-y-6">
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <div className="pb-24 max-w-7xl mx-auto space-y-6">
             {/* Dedicated Pakistani Dramas Tab View when 'Pakistani Dramas' Top Category is selected */}
             {selectedTopCategory === 'Pakistani Dramas' ? (
               <div className="px-3 sm:px-6 pt-4 space-y-6">
@@ -1250,7 +1380,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => {
-                          setActiveTab('me');
+                          navigate('/me');
                           showToast('Share CineBox link with friends to claim Free VIP Pro days!');
                         }}
                         className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#22e58a] to-[#10b981] text-slate-950 font-extrabold text-sm shadow-md shrink-0 min-h-[42px]"
@@ -1266,7 +1396,7 @@ export default function App() {
                   <h2 className="text-base sm:text-lg font-bold text-white">Trending Movies</h2>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('search')}
+                    onClick={() => navigate('/search')}
                     className="text-xs sm:text-sm text-slate-400 hover:text-white flex items-center gap-0.5"
                   >
                     <span>All</span>
@@ -1344,7 +1474,7 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setSelectedTopCategory('Series');
-                      setActiveTab('search');
+                      navigate('/search');
                     }}
                     className="text-xs sm:text-sm text-slate-400 hover:text-white flex items-center gap-0.5"
                   >
@@ -1454,7 +1584,7 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setSelectedTopCategory('Bollywood');
-                      setActiveTab('search');
+                      navigate('/search');
                     }}
                     className="text-xs sm:text-sm text-slate-400 hover:text-white flex items-center gap-0.5"
                   >
@@ -1531,25 +1661,31 @@ export default function App() {
             </>
             )}
           </div>
-        )}
+            }
+          />
 
         {/* ===================================================================
             TAB 1B: LIVE TV (IPTV M3U + HLS.JS LIVE PLAYER)
            =================================================================== */}
-        {activeTab === 'live' && (
-          <LiveTvSection
-            isActive={activeTab === 'live'}
-            currentLang={currentLang}
-            isAdminUnlocked={isAdminUnlocked}
-            onOpenAdminLiveTv={() => setAdminModalState({ open: true, tab: 'live-tv' })}
+          <Route
+            path="/live"
+            element={
+              <LiveTvSection
+                isActive={activeTab === 'live'}
+                currentLang={currentLang}
+                isAdminUnlocked={isAdminUnlocked}
+                onOpenAdminLiveTv={() => navigate('/admin')}
+              />
+            }
           />
-        )}
 
         {/* ===================================================================
             TAB 2: SEARCH & BROWSE CATALOG VIEW (Client-Side Proxy + MovieBox API)
            =================================================================== */}
-        {activeTab === 'search' && (
-          <div className="pb-24 px-3 sm:px-6 pt-4 max-w-7xl mx-auto space-y-5">
+          <Route
+            path="/search"
+            element={
+              <div className="pb-24 px-3 sm:px-6 pt-4 max-w-7xl mx-auto space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h1 className="text-lg sm:text-xl font-bold text-white">
@@ -1591,6 +1727,82 @@ export default function App() {
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* SEARCH FILTERS (GENRE, YEAR, LANGUAGE) */}
+            <div
+              data-testid="search-filters-bar"
+              className="flex flex-wrap items-center gap-2.5 p-3 rounded-2xl bg-[#131722] border border-slate-800/80"
+            >
+              <div className="flex items-center gap-1.5 text-xs">
+                <label htmlFor="search-genre-filter" className="text-slate-400 font-semibold">
+                  Genre:
+                </label>
+                <select
+                  id="search-genre-filter"
+                  value={searchGenreFilter}
+                  onChange={(e) => setSearchGenreFilter(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#1a1f2c] border border-slate-700 text-slate-100 text-xs font-semibold focus:outline-none focus:border-[#10d97b]"
+                >
+                  {availableSearchGenres.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5 text-xs">
+                <label htmlFor="search-year-filter" className="text-slate-400 font-semibold">
+                  Year:
+                </label>
+                <select
+                  id="search-year-filter"
+                  value={searchYearFilter}
+                  onChange={(e) => setSearchYearFilter(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#1a1f2c] border border-slate-700 text-slate-100 text-xs font-semibold focus:outline-none focus:border-[#10d97b]"
+                >
+                  {availableSearchYears.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5 text-xs">
+                <label htmlFor="search-lang-filter" className="text-slate-400 font-semibold">
+                  Language:
+                </label>
+                <select
+                  id="search-lang-filter"
+                  value={searchLanguageFilter}
+                  onChange={(e) => setSearchLanguageFilter(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#1a1f2c] border border-slate-700 text-slate-100 text-xs font-semibold focus:outline-none focus:border-[#10d97b]"
+                >
+                  {availableSearchLanguages.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {lang}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {(searchGenreFilter !== 'All' ||
+                searchYearFilter !== 'All' ||
+                searchLanguageFilter !== 'All') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchGenreFilter('All');
+                    setSearchYearFilter('All');
+                    setSearchLanguageFilter('All');
+                  }}
+                  className="ml-auto px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-[#10d97b]"
+                >
+                  Reset Filters
+                </button>
+              )}
             </div>
 
             {/* RECENT SEARCHES CHIPS (Saved in localStorage) */}
@@ -1680,7 +1892,7 @@ export default function App() {
               </div>
             ) : (
               <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3.5">
-                {searchResults.map((movie) => (
+                {filteredSearchResults.map((movie) => (
                   <div
                     key={`${movie.mediaType}_${movie.id}`}
                     className="group flex flex-col rounded-xl overflow-hidden bg-[#141822] border border-slate-800/70"
@@ -1732,13 +1944,16 @@ export default function App() {
               </div>
             )}
           </div>
-        )}
+            }
+          />
 
         {/* ===================================================================
             TAB 3: WATCHLIST VIEW
            =================================================================== */}
-        {activeTab === 'watchlist' && (
-          <div className="pb-24 px-4 sm:px-6 pt-4 max-w-7xl mx-auto space-y-4">
+          <Route
+            path="/watchlist"
+            element={
+              <div className="pb-24 px-4 sm:px-6 pt-4 max-w-7xl mx-auto space-y-4">
             <div className="flex items-center justify-between">
               <h1 className="text-xl font-bold text-white">My Watchlist ({watchlist.length})</h1>
               <span className="text-xs text-slate-400">
@@ -1798,70 +2013,176 @@ export default function App() {
               </div>
             )}
           </div>
-        )}
+            }
+          />
 
         {/* ===================================================================
             TAB 5: "ME" PROFILE & ADMIN COMMAND CENTER VIEW
            =================================================================== */}
-        {activeTab === 'me' && (
-          <ProfileMeView
-            appConfig={appConfig}
-            loggedInUser={loggedInUser}
-            userSettings={userSettings}
-            watchHistory={watchHistory}
-            watchlist={watchlist}
-            isAdminUnlocked={isAdminUnlocked}
-            onUserAuthChanged={(user) => {
-              setLoggedInUser(user);
-              if (user) {
-                showToast(`Signed in as ${user.username} — Allotted ID: ${user.id}`);
-                fetchAllAppUsers().then(setAppUsers);
-              } else {
-                showToast('Signed out of your account.');
-              }
-            }}
-            onUpdateUserSettings={(nextSettings) => {
-              const saved = saveUserAppSettings(nextSettings);
-              setUserSettings(saved);
-              showToast('App settings saved!');
-            }}
-            onChangeThemeColor={(theme: ThemeColorId) => {
-              updateAppConfig({ primary_theme: theme }).then((res) => {
-                setAppConfig(res.config);
-                showToast(`App theme updated to ${theme}!`);
-              });
-            }}
-            onClearHistoryAndCache={() => {
-              setWatchHistory([]);
-              setRecentSearches([]);
-              try {
-                localStorage.removeItem(HISTORY_STORAGE_KEY);
-                localStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY);
-              } catch {
-                // ignore
-              }
-              showToast('Cleared watch history & recent search cache!');
-            }}
-            onSelectHistoryMovie={(tmdbId) => {
-              const found =
-                allAdminCatalogMovies.find((m) => m.id === tmdbId) ||
-                heroAndCategoryMovies[0];
-              if (found) {
-                handleOpenMovie(found);
-              }
-            }}
-            onOpenWatchlistTab={() => setActiveTab('watchlist')}
-            onOpenAdminModal={() => setAdminModalState({ open: true, tab: 'admin' })}
-            onOpenDeliverablesModal={() =>
-              setAdminModalState({ open: true, tab: 'deliverables' })
+          <Route
+            path="/me"
+            element={
+              <ProfileMeView
+                appConfig={appConfig}
+                loggedInUser={loggedInUser}
+                userSettings={userSettings}
+                watchHistory={watchHistory}
+                watchlist={watchlist}
+                isAdminUnlocked={isAdminUnlocked}
+                onUserAuthChanged={(user) => {
+                  setLoggedInUser(user);
+                  if (user) {
+                    showToast(`Signed in as ${user.username} — Allotted ID: ${user.id}`);
+                    fetchAllAppUsers().then(setAppUsers);
+                  } else {
+                    showToast('Signed out of your account.');
+                  }
+                }}
+                onUpdateUserSettings={(nextSettings) => {
+                  const saved = saveUserAppSettings(nextSettings);
+                  setUserSettings(saved);
+                  showToast('App settings saved!');
+                }}
+                onChangeThemeColor={(theme: ThemeColorId) => {
+                  updateAppConfig({ primary_theme: theme }).then((res) => {
+                    setAppConfig(res.config);
+                    showToast(`App theme updated to ${theme}!`);
+                  });
+                }}
+                onClearHistoryAndCache={() => {
+                  setWatchHistory([]);
+                  setRecentSearches([]);
+                  try {
+                    localStorage.removeItem(HISTORY_STORAGE_KEY);
+                    localStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY);
+                  } catch {
+                    // ignore
+                  }
+                  showToast('Cleared watch history & recent search cache!');
+                }}
+                onSelectHistoryMovie={(tmdbId) => {
+                  const found =
+                    allAdminCatalogMovies.find((m) => m.id === tmdbId) ||
+                    heroAndCategoryMovies[0];
+                  if (found) {
+                    handleOpenMovie(found);
+                  }
+                }}
+                onOpenWatchlistTab={() => navigate('/watchlist')}
+                onOpenAdminModal={() => navigate('/admin')}
+                onOpenDeliverablesModal={() =>
+                  setAdminModalState({ open: true, tab: 'deliverables' })
+                }
+              />
             }
           />
-        )}
+
+          {/* MOVIE DETAIL PAGE (/movie/:id) */}
+          <Route
+            path="/movie/:id"
+            element={
+              <MovieRouteView
+                mode="detail"
+                knownMovies={allAdminCatalogMovies}
+                movieLinksMap={movieLinksMap}
+                downloads={downloads}
+                appConfig={appConfig}
+                watchlist={watchlist}
+                isAdminUnlocked={isAdminUnlocked}
+                onToggleWatchlist={handleToggleWatchlist}
+                onStartDownload={handleStartDownload}
+                onExportToDevice={handleExportToDevice}
+                onProgressUpdate={handleProgressUpdate}
+                onMovieLinkSaved={(record) =>
+                  setMovieLinksMap((prev) => ({ ...prev, [record.tmdb_id]: record }))
+                }
+                showToast={showToast}
+              />
+            }
+          />
+
+          {/* FULL-SCREEN VIDEO PLAYER PAGE (/watch/:id) */}
+          <Route
+            path="/watch/:id"
+            element={
+              <MovieRouteView
+                mode="watch"
+                knownMovies={allAdminCatalogMovies}
+                movieLinksMap={movieLinksMap}
+                downloads={downloads}
+                appConfig={appConfig}
+                watchlist={watchlist}
+                isAdminUnlocked={isAdminUnlocked}
+                onToggleWatchlist={handleToggleWatchlist}
+                onStartDownload={handleStartDownload}
+                onExportToDevice={handleExportToDevice}
+                onProgressUpdate={handleProgressUpdate}
+                onMovieLinkSaved={(record) =>
+                  setMovieLinksMap((prev) => ({ ...prev, [record.tmdb_id]: record }))
+                }
+                showToast={showToast}
+              />
+            }
+          />
+
+          {/* PROTECTED ADMIN PANEL PAGE (/admin) */}
+          <Route
+            path="/admin"
+            element={
+              <AdminAndDeliverablesModal
+                initialTab="admin"
+                isAdminUnlocked={isAdminUnlocked}
+                isPageMode={true}
+                appConfig={appConfig}
+                movies={allAdminCatalogMovies}
+                onClose={() => {
+                  if (window.history.length > 1) {
+                    navigate(-1);
+                  } else {
+                    navigate('/', { replace: true });
+                  }
+                }}
+                onUnlockAdmin={() => {
+                  setIsAdminUnlocked(true);
+                  showToast('Admin Session Unlocked via Supabase Auth — Full Global Control Active!');
+                }}
+                onLockAdmin={() => {
+                  setIsAdminUnlocked(false);
+                  void signOutSupabaseSession();
+                  showToast('Admin Session Signed Out.');
+                }}
+                onConfigUpdated={(nextCfg) => {
+                  setAppConfig(nextCfg);
+                  if (detectAppPlatform() === 'Android') {
+                    checkForInAppApkUpdate({
+                      platform: 'Android',
+                      globalAppConfig: nextCfg,
+                    }).then((res) => {
+                      if (res.checked && res.updateAvailable) {
+                        setUpdateCheckResult(res);
+                        setIsUpdateDialogDismissed(false);
+                      }
+                    });
+                  }
+                }}
+                onLinksUpdated={refreshSupabaseData}
+                onUsersUpdated={(updatedUsers) => setAppUsers(updatedUsers)}
+                onPreviewPopupAd={() => {
+                  showToast('Popup & Popunder Ads are strictly disabled — 100% Ad-Free mode is active.');
+                }}
+              />
+            }
+          />
+
+          {/* FALLBACK ROUTE */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </main>
 
       {/* =====================================================================
           STICKY BOTTOM NAVIGATION BAR
          ===================================================================== */}
+      {!isFullPageRoute && (
       <nav
         aria-label="Primary Bottom Navigation"
         className="fixed bottom-0 left-0 right-0 z-40 bg-[#11141c]/95 backdrop-blur-md border-t border-slate-800/80 h-14 px-2"
@@ -1869,7 +2190,7 @@ export default function App() {
         <div className="max-w-xl mx-auto h-full grid grid-cols-5 items-center">
           <button
             type="button"
-            onClick={() => setActiveTab('home')}
+            onClick={() => navigate('/')}
             className={`flex flex-col items-center justify-center min-h-[44px] transition-colors ${
               activeTab === 'home' ? 'text-[#10d97b]' : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -1881,7 +2202,7 @@ export default function App() {
           <button
             type="button"
             data-testid="nav-live-tv-btn"
-            onClick={() => setActiveTab('live')}
+            onClick={() => navigate('/live')}
             className={`flex flex-col items-center justify-center min-h-[44px] transition-colors ${
               activeTab === 'live' ? 'text-[#10d97b]' : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -1892,7 +2213,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('search')}
+            onClick={() => navigate('/search')}
             className={`flex flex-col items-center justify-center min-h-[44px] transition-colors ${
               activeTab === 'search' ? 'text-[#10d97b]' : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -1903,7 +2224,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('watchlist')}
+            onClick={() => navigate('/watchlist')}
             className={`flex flex-col items-center justify-center min-h-[44px] transition-colors ${
               activeTab === 'watchlist' ? 'text-[#10d97b]' : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -1914,7 +2235,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('me')}
+            onClick={() => navigate('/me')}
             className={`flex flex-col items-center justify-center min-h-[44px] transition-colors ${
               activeTab === 'me' ? 'text-[#10d97b]' : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -1924,6 +2245,7 @@ export default function App() {
           </button>
         </div>
       </nav>
+      )}
 
       {/* =====================================================================
           HYBRID VIDEO PLAYER & MOVIE DETAILS OVERLAY MODAL
@@ -1971,7 +2293,7 @@ export default function App() {
           appConfig,
           isAdminUnlocked
         );
-        if (accessCheck.allowed || adminModalState.open) return null;
+        if (accessCheck.allowed || adminModalState.open || location.pathname.startsWith('/admin')) return null;
         return (
           <div
             data-testid="global-access-lock-overlay"
@@ -2044,7 +2366,7 @@ export default function App() {
       {/* =====================================================================
           PLATFORM-SPECIFIC AUTH (WEB DIRECT LOGIN) & APK 3-DAY TRIAL / REFERRAL PAYWALL
          ===================================================================== */}
-      {!adminModalState.open && (
+      {!adminModalState.open && !location.pathname.startsWith('/admin') && (
         <PlatformAuthAndPaywallOverlay
           appName={appConfig.app_name}
           platform={detectedPlatform}

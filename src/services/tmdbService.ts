@@ -375,57 +375,137 @@ function buildCatalogFromConfiguredLinks(
   });
 }
 
+export function filterReleasedTmdbItems(
+  items: any[] | null,
+  options: { minVotes?: number; todayIso?: string } = {}
+): any[] | null {
+  if (!Array.isArray(items) || items.length === 0) return items;
+  const todayIso = options.todayIso || new Date().toISOString().slice(0, 10);
+  const minVotes = Math.max(0, options.minVotes ?? 50);
+
+  const released = items.filter((item) => {
+    const rawDate = String(item?.release_date || item?.first_air_date || '').trim();
+    if (rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate > todayIso) {
+      return false;
+    }
+    const votes = Number(item?.vote_count ?? 0);
+    if (minVotes > 0 && Number.isFinite(votes) && votes < minVotes) {
+      return false;
+    }
+    return true;
+  });
+
+  if (released.length >= Math.min(6, items.length)) {
+    return released;
+  }
+
+  const dateOnly = items.filter((item) => {
+    const rawDate = String(item?.release_date || item?.first_air_date || '').trim();
+    return !(rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate > todayIso);
+  });
+  return dateOnly.length > 0 ? dateOnly : items;
+}
+
 export async function fetchCategoryMovies(
   category: ContentCategory,
   linksMap: Record<number, MovieLinkRecord> = {}
 ): Promise<MovieItem[]> {
+  const todayIso = new Date().toISOString().slice(0, 10);
   let rawResults: any[] | null = null;
 
   switch (category) {
     case 'trending':
     case 'Trending':
-    case 'All':
-      rawResults = await fetchTmdbEndpoint('/trending/all/week');
+    case 'All': {
+      const trendingRaw = await fetchTmdbEndpoint('/trending/all/week');
+      const filteredTrending = filterReleasedTmdbItems(trendingRaw, {
+        minVotes: 150,
+        todayIso,
+      });
+      if (filteredTrending && filteredTrending.length >= 10) {
+        rawResults = filteredTrending;
+      } else {
+        const popularReleased = await fetchTmdbEndpoint('/discover/movie', {
+          sort_by: 'popularity.desc',
+          'release_date.lte': todayIso,
+          'vote_count.gte': '200',
+        });
+        const merged: any[] = [];
+        const seen = new Set<number>();
+        for (const item of [...(filteredTrending || []), ...(popularReleased || [])]) {
+          const id = Number(item?.id);
+          if (!id || seen.has(id)) continue;
+          seen.add(id);
+          merged.push(item);
+        }
+        rawResults = merged.length > 0 ? merged : trendingRaw;
+      }
       break;
+    }
     case 'hollywood':
     case 'Hollywood':
-      rawResults = await fetchTmdbEndpoint('/discover/movie', {
-        with_original_language: 'en',
-        sort_by: 'popularity.desc',
-      });
+      rawResults = filterReleasedTmdbItems(
+        await fetchTmdbEndpoint('/discover/movie', {
+          with_original_language: 'en',
+          sort_by: 'popularity.desc',
+          'release_date.lte': todayIso,
+          'vote_count.gte': '200',
+        }),
+        { minVotes: 200, todayIso }
+      );
       break;
     case 'bollywood':
     case 'Bollywood':
     case 'South Hindi Dubbed':
-      rawResults = await fetchTmdbEndpoint('/discover/movie', {
-        with_original_language: 'hi',
-        sort_by: 'popularity.desc',
-      });
+      rawResults = filterReleasedTmdbItems(
+        await fetchTmdbEndpoint('/discover/movie', {
+          with_original_language: 'hi',
+          sort_by: 'popularity.desc',
+          'release_date.lte': todayIso,
+          'vote_count.gte': '120',
+        }),
+        { minVotes: 120, todayIso }
+      );
       break;
     case 'series':
     case 'Web Series':
-      rawResults = await fetchTmdbEndpoint('/trending/tv/week');
+      rawResults = filterReleasedTmdbItems(await fetchTmdbEndpoint('/trending/tv/week'), {
+        minVotes: 20,
+        todayIso,
+      });
       break;
     case 'korean':
     case 'Korean Drama':
-      rawResults = await fetchTmdbEndpoint('/discover/tv', {
-        with_original_language: 'ko',
-        sort_by: 'popularity.desc',
-      });
+      rawResults = filterReleasedTmdbItems(
+        await fetchTmdbEndpoint('/discover/tv', {
+          with_original_language: 'ko',
+          sort_by: 'popularity.desc',
+          'first_air_date.lte': todayIso,
+        }),
+        { minVotes: 15, todayIso }
+      );
       break;
     case 'pak-dramas':
     case 'Pakistani Dramas':
-      rawResults = await fetchTmdbEndpoint('/discover/tv', {
-        with_original_language: 'ur',
-        sort_by: 'popularity.desc',
-      });
+      rawResults = filterReleasedTmdbItems(
+        await fetchTmdbEndpoint('/discover/tv', {
+          with_original_language: 'ur',
+          sort_by: 'popularity.desc',
+          'first_air_date.lte': todayIso,
+        }),
+        { minVotes: 0, todayIso }
+      );
       break;
     case 'anime':
-      rawResults = await fetchTmdbEndpoint('/discover/tv', {
-        with_genres: '16',
-        with_original_language: 'ja',
-        sort_by: 'popularity.desc',
-      });
+      rawResults = filterReleasedTmdbItems(
+        await fetchTmdbEndpoint('/discover/tv', {
+          with_genres: '16',
+          with_original_language: 'ja',
+          sort_by: 'popularity.desc',
+          'first_air_date.lte': todayIso,
+        }),
+        { minVotes: 20, todayIso }
+      );
       break;
   }
 
@@ -439,7 +519,11 @@ export async function fetchCategoryMovies(
 export async function fetchTmdbNowPlayingMovies(
   linksMap: Record<number, MovieLinkRecord> = {}
 ): Promise<MovieItem[]> {
-  const results = await fetchTmdbEndpoint('/movie/now_playing');
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const results = filterReleasedTmdbItems(await fetchTmdbEndpoint('/movie/now_playing'), {
+    minVotes: 60,
+    todayIso,
+  });
   if (results && results.length > 0) {
     return results.slice(0, 18).map((item) => mapRawTmdbToMovieItem(item, 'trending', linksMap));
   }
@@ -449,7 +533,11 @@ export async function fetchTmdbNowPlayingMovies(
 export async function fetchTmdbOnTheAirTvShows(
   linksMap: Record<number, MovieLinkRecord> = {}
 ): Promise<MovieItem[]> {
-  const results = await fetchTmdbEndpoint('/tv/on_the_air');
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const results = filterReleasedTmdbItems(await fetchTmdbEndpoint('/tv/on_the_air'), {
+    minVotes: 15,
+    todayIso,
+  });
   if (results && results.length > 0) {
     return results
       .slice(0, 18)
@@ -651,10 +739,16 @@ export async function fetchSouthIndianMovies(
   linksMap: Record<number, MovieLinkRecord> = {}
 ): Promise<MovieItem[]> {
   void page;
-  const rawResults = await fetchTmdbEndpoint('/discover/movie', {
-    with_original_language: 'te|ta|ml|kn',
-    sort_by: 'popularity.desc',
-  });
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const rawResults = filterReleasedTmdbItems(
+    await fetchTmdbEndpoint('/discover/movie', {
+      with_original_language: 'te|ta|ml|kn',
+      sort_by: 'popularity.desc',
+      'release_date.lte': todayIso,
+      'vote_count.gte': '80',
+    }),
+    { minVotes: 80, todayIso }
+  );
   if (rawResults && rawResults.length > 0) {
     return rawResults
       .slice(0, 18)

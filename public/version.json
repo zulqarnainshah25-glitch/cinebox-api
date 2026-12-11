@@ -1,5 +1,5 @@
 {
-  "version": "1.0.13",
-  "apk_url": "https://github.com/zulqarnainshah25-glitch/cinebox-api/releases/download/v1.0.13/app-release.apk",
-  "release_notes": "v1.0.13 Update: Mobile APK Fullscreen Exit Button Auto-Hide Fix — fixed Capacitor BridgeWebChromeClient onShowCustomView conflict so the Android Exit Fullscreen button reliably auto-hides after 3s, hardened React fullscreen timer against spurious orientation/blur/touch events, added native immersive bar sync, and preserved 100% popup/ad blocking across all sources."
+  "version": "1.0.14",
+  "apk_url": "https://github.com/zulqarnainshah25-glitch/cinebox-api/releases/download/v1.0.14/app-release.apk",
+  "release_notes": "v1.0.14 Update: Web Source 1 Multi-Server & Hindi Audio Parity — Web Source 1 (VidSrc.sh) now matches Android APK with 20 selectable servers and 16 languages (Hindi, Tamil, Telugu, Arabic, Spanish, French & more) via AdBlocker-proxied multi-server hub, plus hardened Next.js Turbopack chunk hydration and expanded popup/tracker blocking."
 }
