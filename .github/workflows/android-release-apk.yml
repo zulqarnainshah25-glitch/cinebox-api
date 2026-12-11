@@ -22,12 +22,43 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Set up Gradle Cache & Google Maven Central Mirror
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Global Gradle Maven Mirror Init Script
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          allprojects {
+              buildscript {
+                  repositories {
+                      all { ArtifactRepository repo ->
+                          if (repo instanceof MavenArtifactRepository && repo.url.toString().contains('repo.maven.apache.org')) {
+                              repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                          }
+                      }
+                      google()
+                      maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+                  }
+              }
+              repositories {
+                  all { ArtifactRepository repo ->
+                      if (repo instanceof MavenArtifactRepository && repo.url.toString().contains('repo.maven.apache.org')) {
+                          repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                      }
+                  }
+                  google()
+                  maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+              }
+          }
+          EOF
+
       - name: Install Dependencies & Sync Capacitor Android
         run: |
           if [ -f package-lock.json ]; then
-            npm ci || npm install
+            npm ci --legacy-peer-deps || npm install --legacy-peer-deps
           else
-            npm install
+            npm install --legacy-peer-deps
           fi
           test -f node_modules/@capacitor/android/capacitor/build.gradle
           npm run build
@@ -100,7 +131,22 @@ jobs:
           CM_KEY_PASSWORD: ${{ secrets.CINEBOX_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew clean assembleRelease --no-daemon
+          max_attempts=3
+          attempt=1
+          until [ "$attempt" -gt "$max_attempts" ]; do
+            echo "Gradle assembleRelease attempt $attempt of $max_attempts..."
+            if ./gradlew clean assembleRelease --no-daemon; then
+              break
+            fi
+            if [ "$attempt" -eq "$max_attempts" ]; then
+              echo "Gradle build failed after $max_attempts attempts."
+              exit 1
+            fi
+            sleep_sec=$((attempt * 20))
+            echo "Build failed (likely transient 429/network). Retrying in ${sleep_sec}s..."
+            sleep "$sleep_sec"
+            attempt=$((attempt + 1))
+          done
 
       - name: Upload Signed app-release.apk
         uses: actions/upload-artifact@v4
