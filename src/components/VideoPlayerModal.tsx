@@ -122,6 +122,8 @@ interface VideoPlayerModalProps {
   isInWatchlist: boolean;
   isAdminUnlocked?: boolean;
   initialViewMode?: 'detail' | 'watch';
+  initialSeason?: number;
+  initialEpisode?: number;
   onNavigateToWatch?: () => void;
   onBackFromWatch?: () => void;
   onClose: () => void;
@@ -151,6 +153,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   isInWatchlist,
   isAdminUnlocked = false,
   initialViewMode = 'detail',
+  initialSeason = 1,
+  initialEpisode = 1,
   onNavigateToWatch,
   onBackFromWatch,
   onClose,
@@ -158,8 +162,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   onProgressUpdate,
   onSaveCustomMovieLink,
 }) => {
-  const [selectedSeason, setSelectedSeason] = useState<number>(1);
-  const [selectedEpisode, setSelectedEpisode] = useState<number>(1);
+  const [selectedSeason, setSelectedSeason] = useState<number>(Math.max(1, initialSeason));
+  const [selectedEpisode, setSelectedEpisode] = useState<number>(Math.max(1, initialEpisode));
 
   const seasonsList =
     movie.seasons && movie.seasons.length > 0
@@ -386,15 +390,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   };
 
   const scheduleClickShieldRearm = () => {
-    clearClickShieldRearmTimer();
-    if (hasRealInFrameShieldRef.current) return;
+    if (hasRealInFrameShieldRef.current || shieldRearmTimerRef.current) return;
     const minUnlockRemaining = Math.max(0, shieldUnlockedUntilRef.current - Date.now());
     const delayMs = Math.max(CLICK_SHIELD_REARM_IDLE_MS, minUnlockRemaining);
     shieldRearmTimerRef.current = setTimeout(() => {
+      shieldRearmTimerRef.current = null;
       if (!hasRealInFrameShieldRef.current && Date.now() >= shieldUnlockedUntilRef.current) {
         setIsClickShieldArmed(true);
       }
-      shieldRearmTimerRef.current = null;
     }, delayMs);
   };
 
@@ -470,6 +473,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const controlsHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fullscreenIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fullscreenEnteredAtRef = useRef<number>(0);
+  const lastUiTimeUpdateRef = useRef<number>(0);
 
   // Refs for popstate / back-gesture state machine
   const isPlayerModalOpenRef = useRef<boolean>(isPlayerModalOpen);
@@ -943,8 +947,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       movieLink?.stream_url ? 'custom-supabase' : PREFERRED_EMBED_SERVER_ID
     );
     setSelectedAltStreamUrl(nextPlan.directVideoUrl);
-    setSelectedSeason(1);
-    setSelectedEpisode(1);
+    setSelectedSeason(Math.max(1, initialSeason));
+    setSelectedEpisode(Math.max(1, initialEpisode));
     setCustomDirectUrl(movieLink?.direct_video_url || '');
     setCustomHindiDubbedUrl(movieLink?.hindi_dubbed_video_url || '');
     setCustomUrduDubbedUrl(movieLink?.urdu_dubbed_video_url || '');
@@ -1854,7 +1858,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={`Theater player for ${movie.title}`}
-            className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-2 sm:p-6"
+            className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-2 sm:p-6"
           >
             <div
               className={
@@ -1918,6 +1922,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 style={{
                   filter: brightness === 100 ? undefined : `brightness(${brightness}%)`,
                   backgroundColor: '#000000',
+                  transform: 'translateZ(0)',
+                  willChange: 'transform',
                 }}
               >
                 {/* Non-blocking top wake zone so hovering/tapping the top edge over an iframe wakes Exit Fullscreen */}
@@ -1958,7 +1964,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         handleExitFullscreen();
                       }}
                       aria-label="Exit Fullscreen"
-                      className={`px-3.5 py-2 rounded-full bg-black/80 hover:bg-black border border-white/25 text-white text-xs font-extrabold shadow-2xl backdrop-blur-md flex items-center gap-1.5 min-h-[38px] transition-all duration-300 ${
+                      className={`px-3.5 py-2 rounded-full bg-black/90 hover:bg-black border border-white/25 text-white text-xs font-extrabold shadow-2xl flex items-center gap-1.5 min-h-[38px] transition-opacity duration-200 ${
                         isFullscreenExitVisible
                           ? 'opacity-100 visible pointer-events-auto'
                           : 'opacity-0 invisible pointer-events-none'
@@ -2131,7 +2137,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       onError={handleTriggerAutoFailover}
                       title={cleanIframeAttrs.title}
                       className="w-full h-full border-0 bg-[#000000]"
-                      style={{ backgroundColor: '#000000' }}
+                      style={{ backgroundColor: '#000000', transform: 'translateZ(0)' }}
                     />
                   </div>
                 ) : (
@@ -2151,9 +2157,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   if (v.currentTime > 0 && !hasPlaybackStarted) {
                     setHasPlaybackStarted(true);
                   }
-                  setCurrentTime(v.currentTime);
+                  const now = performance.now();
+                  if (now - lastUiTimeUpdateRef.current >= 500 || Math.abs(v.currentTime - currentTime) >= 1.5) {
+                    lastUiTimeUpdateRef.current = now;
+                    setCurrentTime(v.currentTime);
+                  }
                   if (Number.isFinite(v.duration) && v.duration > 0) {
-                    setDuration(v.duration);
+                    if (Math.abs(v.duration - duration) >= 1) {
+                      setDuration(v.duration);
+                    }
                     reportPlaybackProgress(v.currentTime, v.duration);
                   }
                 }}

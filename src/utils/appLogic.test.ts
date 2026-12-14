@@ -5554,7 +5554,10 @@ test('65. Player v1.0.5: Un-Sandboxed Embed Iframe, Smart First-Tap Click-Shield
   assert.equal(modalSource.includes('({blockedAdsCount} blocked)'), true);
 
   // On-Demand Theater Modal + 3s auto-hide Exit Fullscreen + Back popstate portrait reset
-  assert.equal(modalSource.includes('useState<boolean>(Boolean(offlineDownload))'), true);
+  assert.equal(
+    modalSource.includes("initialViewMode === 'watch' || Boolean(offlineDownload)"),
+    true
+  );
   assert.equal(modalSource.includes('data-testid="theater-player-modal"'), true);
   assert.equal(modalSource.includes('data-testid="fullscreen-exit-pill-btn"'), true);
   assert.equal(modalSource.includes("window.addEventListener('popstate', handlePopState)"), true);
@@ -6908,6 +6911,68 @@ test('74. v1.0.14 Web Source 1 Multi-Server & Multi-Language (Hindi) Parity, Nex
   }
 });
 
+test('77. Link-based Playback (Web/Mobile/APK Deep Links), APK Sandbox Removal (VidSrc.sh + Multi-Server), and Smooth Player Optimization', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { resolveWatchRouteFromUrl } = await import('./streamResolver');
+
+  // 1. Shared links (?watch=movie-550, ?watch=tv-84773&s=2&e=5) & deep links resolve cleanly
+  assert.equal(
+    resolveWatchRouteFromUrl('https://cineboxmovies.ai.studio/?watch=movie-550'),
+    '/watch/550?type=movie'
+  );
+  assert.equal(
+    resolveWatchRouteFromUrl('https://cineboxmovies.ai.studio/?watch=tv-84773&s=2&e=5'),
+    '/watch/84773?type=tv&s=2&e=5'
+  );
+  assert.equal(
+    resolveWatchRouteFromUrl('cinebox://watch/movie-550'),
+    '/watch/550?type=movie'
+  );
+  assert.equal(
+    resolveWatchRouteFromUrl('/movie/84773?type=tv'),
+    '/movie/84773?type=tv'
+  );
+  assert.equal(resolveWatchRouteFromUrl('https://cineboxmovies.ai.studio/'), null);
+
+  // 2. AndroidManifest.xml registers deep-link intent filters for cinebox:// and https://
+  const manifestSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'android/app/src/main/AndroidManifest.xml'),
+    'utf8'
+  );
+  assert.equal(manifestSource.includes('android:scheme="cinebox"'), true);
+  assert.equal(manifestSource.includes('android:scheme="https"'), true);
+
+  // 3. MainActivity.java enables third-party cookies, hardware acceleration, and removes restrictive APK subframe sandbox
+  const mainActivitySource = fs.readFileSync(
+    path.resolve(process.cwd(), 'android/app/src/main/java/com/cinebox/stream/MainActivity.java'),
+    'utf8'
+  );
+  assert.equal(mainActivitySource.includes('setAcceptThirdPartyCookies(webView, true)'), true);
+  assert.equal(mainActivitySource.includes('setLayerType(View.LAYER_TYPE_HARDWARE, null)'), true);
+  assert.equal(mainActivitySource.includes('setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE)'), true);
+  assert.equal(
+    mainActivitySource.includes('WebResourceResponse shielded = fetchAndInjectEmbedHtmlSafely(request);'),
+    false
+  );
+  assert.equal(
+    mainActivitySource.includes('!isEmbedProviderHost(host) && !SAFE_HOST_ALLOWLIST.contains(host.toLowerCase())'),
+    false
+  );
+
+  // 4. VideoPlayerModal.tsx removes laggy backdrop-blur-md on theater overlay & promotes GPU layer
+  const modalSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/VideoPlayerModal.tsx'),
+    'utf8'
+  );
+  assert.equal(
+    modalSource.includes('className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-2 sm:p-6"'),
+    true
+  );
+  assert.equal(modalSource.includes("transform: 'translateZ(0)'"), true);
+});
+
+
 test('75. createIframeRequestInterceptor Safely Handles Getter-Only and Non-Configurable Window.fetch / Window.open / Navigator.sendBeacon Without Throwing', async () => {
   const { createIframeRequestInterceptor } = await import('./adblocker');
 
@@ -7049,6 +7114,68 @@ test('76. Cross-Site Iframe Proxy Cookie (SameSite=None; Partitioned) + No-Cooki
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('77. Link-based Playback (Web/Mobile/APK Deep Links), APK Sandbox Removal (VidSrc.sh + Multi-Server), and Smooth Player Optimization', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { resolveWatchRouteFromUrl } = await import('./streamResolver');
+
+  // 1. Shared links (?watch=movie-550, ?watch=tv-84773&s=2&e=5) & deep links resolve cleanly
+  assert.equal(
+    resolveWatchRouteFromUrl('https://cineboxmovies.ai.studio/?watch=movie-550'),
+    '/watch/550?type=movie'
+  );
+  assert.equal(
+    resolveWatchRouteFromUrl('https://cineboxmovies.ai.studio/?watch=tv-84773&s=2&e=5'),
+    '/watch/84773?type=tv&s=2&e=5'
+  );
+  assert.equal(
+    resolveWatchRouteFromUrl('cinebox://watch/movie-550'),
+    '/watch/550?type=movie'
+  );
+  assert.equal(
+    resolveWatchRouteFromUrl('/movie/84773?type=tv'),
+    '/movie/84773?type=tv'
+  );
+  assert.equal(resolveWatchRouteFromUrl('https://cineboxmovies.ai.studio/'), null);
+
+  // 2. AndroidManifest.xml registers deep-link intent filters for cinebox:// and https://
+  const manifestSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'android/app/src/main/AndroidManifest.xml'),
+    'utf8'
+  );
+  assert.equal(manifestSource.includes('android:scheme="cinebox"'), true);
+  assert.equal(manifestSource.includes('android:scheme="https"'), true);
+
+  // 3. MainActivity.java enables third-party cookies, hardware acceleration, and removes restrictive APK subframe sandbox
+  const mainActivitySource = fs.readFileSync(
+    path.resolve(process.cwd(), 'android/app/src/main/java/com/cinebox/stream/MainActivity.java'),
+    'utf8'
+  );
+  assert.equal(mainActivitySource.includes('setAcceptThirdPartyCookies(webView, true)'), true);
+  assert.equal(mainActivitySource.includes('setLayerType(View.LAYER_TYPE_HARDWARE, null)'), true);
+  assert.equal(mainActivitySource.includes('setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE)'), true);
+  assert.equal(
+    mainActivitySource.includes('WebResourceResponse shielded = fetchAndInjectEmbedHtmlSafely(request);'),
+    false
+  );
+  assert.equal(
+    mainActivitySource.includes('!isEmbedProviderHost(host) && !SAFE_HOST_ALLOWLIST.contains(host.toLowerCase())'),
+    false
+  );
+
+  // 4. VideoPlayerModal.tsx removes laggy backdrop-blur-md on theater overlay & promotes GPU layer
+  const modalSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/VideoPlayerModal.tsx'),
+    'utf8'
+  );
+  assert.equal(
+    modalSource.includes('className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-2 sm:p-6"'),
+    true
+  );
+  assert.equal(modalSource.includes("transform: 'translateZ(0)'"), true);
+});
+
 
 
 

@@ -852,3 +852,85 @@ export async function lockScreenOrientationSafely(
   }
 }
 
+/**
+ * Resolves a shared web link (`/?watch=movie-550`, `/?watch=tv-84773`, `/?movie=550`, `/watch/550`, `/movie/550`)
+ * or mobile deep link (`cinebox://watch/movie-550`, `https://.../watch/550?type=tv`) into a normalized
+ * React Router path (`/watch/<id>?type=<movie|tv>` or `/movie/<id>?type=<movie|tv>`).
+ */
+export function resolveWatchRouteFromUrl(rawUrlOrPath?: string | null): string | null {
+  const raw = String(rawUrlOrPath || '').trim();
+  if (!raw) return null;
+
+  let pathname = '';
+  let search = '';
+  try {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
+      const parsed = new URL(raw);
+      // Handle custom scheme like `cinebox://watch/movie-550` where `watch` is parsed as hostname
+      const hostPart = parsed.protocol === 'cinebox:' && parsed.hostname ? `/${parsed.hostname}` : '';
+      pathname = `${hostPart}${parsed.pathname || ''}`;
+      search = parsed.search || '';
+    } else {
+      const qIdx = raw.indexOf('?');
+      if (qIdx >= 0) {
+        pathname = raw.slice(0, qIdx);
+        search = raw.slice(qIdx);
+      } else {
+        pathname = raw;
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  const params = new URLSearchParams(search);
+  const seasonParam = Number(params.get('s') || params.get('season') || 0);
+  const episodeParam = Number(params.get('e') || params.get('episode') || 0);
+  const buildQuerySuffix = (mediaType: 'movie' | 'tv') => {
+    const q = new URLSearchParams();
+    q.set('type', mediaType);
+    if (mediaType === 'tv' && Number.isFinite(seasonParam) && seasonParam > 0) {
+      q.set('s', String(Math.floor(seasonParam)));
+    }
+    if (mediaType === 'tv' && Number.isFinite(episodeParam) && episodeParam > 0) {
+      q.set('e', String(Math.floor(episodeParam)));
+    }
+    return `?${q.toString()}`;
+  };
+
+  // 1. Query param links: `/?watch=movie-550`, `/?watch=tv-84773`, `/?watch=550`, `/?movie=550`, `/?tv=84773`
+  const watchParam = (params.get('watch') || '').trim();
+  if (watchParam) {
+    const typedMatch = watchParam.match(/^(movie|tv)[-_:](\d+)$/i);
+    if (typedMatch) {
+      const mType = typedMatch[1].toLowerCase() === 'tv' ? 'tv' : 'movie';
+      return `/watch/${typedMatch[2]}${buildQuerySuffix(mType)}`;
+    }
+    if (/^\d+$/.test(watchParam)) {
+      const mType = params.get('type')?.toLowerCase() === 'tv' ? 'tv' : 'movie';
+      return `/watch/${watchParam}${buildQuerySuffix(mType)}`;
+    }
+  }
+
+  const movieParam = (params.get('movie') || '').trim();
+  if (/^\d+$/.test(movieParam)) {
+    return `/watch/${movieParam}${buildQuerySuffix('movie')}`;
+  }
+  const tvParam = (params.get('tv') || '').trim();
+  if (/^\d+$/.test(tvParam)) {
+    return `/watch/${tvParam}${buildQuerySuffix('tv')}`;
+  }
+
+  // 2. Pathname links: `/watch/550`, `/watch/movie-550`, `/movie/550`, `/movie/tv-84773`
+  const pathMatch = pathname.match(/\/(watch|movie)\/(?:(movie|tv)[-_:])?(\d+)/i);
+  if (pathMatch) {
+    const routeMode = pathMatch[1].toLowerCase() === 'movie' ? 'movie' : 'watch';
+    const explicitType = pathMatch[2]?.toLowerCase() || params.get('type')?.toLowerCase();
+    const mType: 'movie' | 'tv' = explicitType === 'tv' ? 'tv' : 'movie';
+    return `/${routeMode}/${pathMatch[3]}${buildQuerySuffix(mType)}`;
+  }
+
+  return null;
+}
+
+

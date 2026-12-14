@@ -692,12 +692,22 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             webView.setBackgroundColor(Color.BLACK);
+            webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             WebSettings settings = webView.getSettings();
 
-            // 1. Intercept all multi-window / window.open() attempts in WebView
+            // 1. Intercept all multi-window / window.open() attempts in WebView while allowing
+            //    third-party cookies & DOM storage so VidSrc.sh / Turnstile / embed servers load cleanly.
             settings.setJavaScriptCanOpenWindowsAutomatically(false);
             settings.setSupportMultipleWindows(true);
             settings.setMediaPlaybackRequiresUserGesture(false);
+            settings.setDomStorageEnabled(true);
+            settings.setDatabaseEnabled(true);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+            android.webkit.CookieManager cookieManager = android.webkit.CookieManager.getInstance();
+            if (cookieManager != null) {
+                cookieManager.setAcceptCookie(true);
+                cookieManager.setAcceptThirdPartyCookies(webView, true);
+            }
 
             // Sync toggle state from CineBox React embed player
             webView.addJavascriptInterface(new CineboxAdBlockerBridge(), "CineboxAndroidAdBlocker");
@@ -711,17 +721,6 @@ public class MainActivity extends BridgeActivity {
                         if (isVidSrcAdRequest(reqUrl)) {
                             notifyWebAdBlocked(view, reqUrl, "network");
                             return buildBlockedAssetResponse(reqUrl);
-                        }
-                        if (
-                            !request.isForMainFrame()
-                            && "GET".equalsIgnoreCase(request.getMethod())
-                            && isEmbedProviderHost(request.getUrl().getHost())
-                            && !isLikelyStaticAssetPath(request.getUrl().getPath())
-                        ) {
-                            WebResourceResponse shielded = fetchAndInjectEmbedHtmlSafely(request);
-                            if (shielded != null) {
-                                return shielded;
-                            }
                         }
                     }
                     return super.shouldInterceptRequest(view, request);
@@ -754,9 +753,6 @@ public class MainActivity extends BridgeActivity {
                                     notifyWebAdBlocked(view, reqUrl, "redirect");
                                     return true;
                                 }
-                            } else if (host != null && !isEmbedProviderHost(host) && !SAFE_HOST_ALLOWLIST.contains(host.toLowerCase())) {
-                                notifyWebAdBlocked(view, reqUrl, "redirect");
-                                return true;
                             }
                         }
                     }

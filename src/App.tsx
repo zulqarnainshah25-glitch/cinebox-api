@@ -80,6 +80,7 @@ import {
   FALLBACK_TEST_MP4_720P,
   RECENT_SEARCHES_STORAGE_KEY,
   removeRecentSearchQuery,
+  resolveWatchRouteFromUrl,
   sanitizeSearchQuery,
 } from './utils/streamResolver';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
@@ -412,6 +413,17 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       if (params.get('admin') === '1' || window.location.hash === '#admin') {
         navigate('/admin', { replace: true });
+      } else {
+        const watchRoute = resolveWatchRouteFromUrl(
+          `${window.location.pathname}${window.location.search}`
+        );
+        if (
+          watchRoute &&
+          !window.location.pathname.startsWith('/watch/') &&
+          !window.location.pathname.startsWith('/movie/')
+        ) {
+          navigate(watchRoute, { replace: true });
+        }
       }
       const refFromUrl = extractReferralCodeFromLocation(
         window.location.pathname,
@@ -892,6 +904,35 @@ export default function App() {
 
   useEffect(() => {
     let listenerHandle: { remove: () => Promise<void> } | null = null;
+    let urlOpenHandle: { remove: () => Promise<void> } | null = null;
+
+    const handleIncomingDeepLink = (rawUrl?: string | null) => {
+      const targetRoute = resolveWatchRouteFromUrl(rawUrl);
+      if (targetRoute) {
+        navigate(targetRoute);
+      }
+    };
+
+    CapApp.getLaunchUrl()
+      .then((launch) => {
+        if (launch?.url) {
+          handleIncomingDeepLink(launch.url);
+        }
+      })
+      .catch(() => {
+        // Non-Capacitor web environment
+      });
+
+    CapApp.addListener('appUrlOpen', ({ url }) => {
+      handleIncomingDeepLink(url);
+    })
+      .then((handle) => {
+        urlOpenHandle = handle;
+      })
+      .catch(() => {
+        // Non-Capacitor web environment
+      });
+
     CapApp.addListener('backButton', ({ canGoBack }) => {
       if (adminModalOpenRef.current) {
         setAdminModalState((s) => ({ ...s, open: false }));
@@ -918,6 +959,9 @@ export default function App() {
     return () => {
       if (listenerHandle) {
         void listenerHandle.remove();
+      }
+      if (urlOpenHandle) {
+        void urlOpenHandle.remove();
       }
     };
   }, [navigate]);

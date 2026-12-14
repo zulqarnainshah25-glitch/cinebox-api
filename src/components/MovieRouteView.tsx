@@ -60,6 +60,8 @@ export const MovieRouteView: React.FC<MovieRouteViewProps> = ({
 
   const numericId = Number(id);
   const queryType = searchParams.get('type') === 'tv' ? 'tv' : searchParams.get('type') === 'movie' ? 'movie' : null;
+  const querySeason = Math.max(1, Math.floor(Number(searchParams.get('s') || searchParams.get('season') || 1) || 1));
+  const queryEpisode = Math.max(1, Math.floor(Number(searchParams.get('e') || searchParams.get('episode') || 1) || 1));
   const stateMovie = (location.state as { movie?: MovieItem } | null)?.movie;
 
   const [movie, setMovie] = useState<MovieItem | null>(() => {
@@ -112,6 +114,7 @@ export const MovieRouteView: React.FC<MovieRouteViewProps> = ({
         backdropUrl: '',
         overview: '',
         runtime: '',
+        cast: [],
       };
 
       fetchMediaDetails(stub)
@@ -224,6 +227,8 @@ export const MovieRouteView: React.FC<MovieRouteViewProps> = ({
       offlineDownload={existingOffline}
       isInWatchlist={watchlist.some((w) => w.id === movie.id)}
       initialViewMode={mode}
+      initialSeason={querySeason}
+      initialEpisode={queryEpisode}
       onNavigateToWatch={() =>
         navigate(`/watch/${movie.id}?type=${movie.mediaType}`, {
           state: { movie },
