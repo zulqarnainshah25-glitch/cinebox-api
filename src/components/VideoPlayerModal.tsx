@@ -2224,7 +2224,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     )}
 
                     <iframe
-                      key={cleanIframeAttrs.src}
+                      key={`${cleanIframeAttrs.src}:${isVidSrcAdBlockerEnabled ? 'on' : 'off'}`}
                       data-testid="embed-iframe-player"
                       data-vidsrc-iframe={embedIframeAttrs.isEmbedTarget ? 'true' : 'false'}
                       data-adblock-proxy={effectiveEmbedIframeSrc !== cleanIframeAttrs.src ? 'active' : 'direct'}
@@ -2232,11 +2232,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       allow={cleanIframeAttrs.allow}
                       referrerPolicy={cleanIframeAttrs.referrerPolicy}
                       allowFullScreen={cleanIframeAttrs.allowFullScreen}
-                      sandbox={
-                        !isNativeAndroidEnv && isVidSrcAdBlockerEnabled
-                          ? 'allow-scripts allow-same-origin allow-forms allow-presentation allow-encrypted-media'
-                          : undefined
-                      }
                       onError={handleTriggerAutoFailover}
                       title={cleanIframeAttrs.title}
                       className="w-full h-full border-0 bg-[#000000]"
