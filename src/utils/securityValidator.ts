@@ -9,6 +9,54 @@ import {
 } from '../types/movie';
 
 /**
+ * Adsterra defaults (used by NonIntrusiveBannerAd / PopupAdModal when config does not override).
+ */
+export const DEFAULT_ADSTERRA_ZONE_KEY = '83b5d9d90d154535d150a2bd3cf1f04e';
+export const DEFAULT_ADSTERRA_CONTAINER_ID = 'container-83b5d9d90d154535d150a2bd3cf1f04e';
+export const DEFAULT_ADSTERRA_SCRIPT_SRC =
+  'https://www.highperformanceformat.com/83b5d9d90d154535d150a2bd3cf1f04e/invoke.js';
+
+/**
+ * Responsive slot dimensions for the movie-thumbnail-styled Adsterra banner placements.
+ */
+export function getResponsiveAdSlotDimensions(
+  placement: 'home-top' | 'home-native' | 'player-bottom'
+): {
+  slotLabel: string;
+  containerClassName: string;
+  iframeWrapperClassName: string;
+  iframeClassName: string;
+} {
+  const isMobile =
+    typeof window !== 'undefined' && window.innerWidth > 0 && window.innerWidth < 768;
+  if (placement === 'player-bottom') {
+    return {
+      slotLabel: 'Player Bottom Picks',
+      containerClassName:
+        'w-full rounded-2xl bg-slate-950/80 border border-slate-800 p-3 space-y-2 overflow-hidden',
+      iframeWrapperClassName: 'grid grid-cols-3 sm:grid-cols-4 gap-2',
+      iframeClassName: 'w-full aspect-[2/3] rounded-xl bg-slate-900 border border-slate-800',
+    };
+  }
+  if (isMobile) {
+    return {
+      slotLabel: 'Featured Picks',
+      containerClassName:
+        'w-full rounded-2xl bg-slate-950/80 border border-slate-800 p-3 space-y-2 overflow-hidden',
+      iframeWrapperClassName: 'grid grid-cols-3 gap-2',
+      iframeClassName: 'w-full aspect-[2/3] rounded-xl bg-slate-900 border border-slate-800',
+    };
+  }
+  return {
+    slotLabel: 'Featured Picks',
+    containerClassName:
+      'w-full rounded-2xl bg-slate-950/80 border border-slate-800 p-4 space-y-3 overflow-hidden',
+    iframeWrapperClassName: 'grid grid-cols-4 gap-3',
+    iframeClassName: 'w-full aspect-[2/3] rounded-xl bg-slate-900 border border-slate-800',
+  };
+}
+
+/**
  * Validates that a URL is a safe HTTP or HTTPS URL.
  * Blocks `javascript:`, `data:`, `vbscript:`, `file:`, and malformed URLs to prevent XSS/SSRF.
  */

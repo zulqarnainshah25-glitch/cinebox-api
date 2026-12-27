@@ -192,6 +192,9 @@ export interface AppConfigRecord {
   admob_app_open_id?: string;
   open_ads_same_tab?: boolean;
   show_app_open_ad_once?: boolean;
+  adsterra_banner_key?: string;
+  adsterra_container_id?: string;
+  adsterra_script_src?: string;
   banner_ad_html: string;
   popup_ad_link: string;
   popup_ad_image: string;

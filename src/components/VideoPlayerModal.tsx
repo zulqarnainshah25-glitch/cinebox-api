@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Browser } from '@capacitor/browser';
 import {
   AlertTriangle,
   Bookmark,
   BookmarkCheck,
   Check,
   ChevronLeft,
+  Copy,
   ExternalLink,
   Film,
   Info,
@@ -22,6 +24,7 @@ import {
   Tv,
   Volume2,
   X,
+  Download,
 } from 'lucide-react';
 import {
   AppConfigRecord,
@@ -31,6 +34,7 @@ import {
   MovieLinkRecord,
   SubtitleTrackOption,
 } from '../types/movie';
+import { startInAppDownload } from '../services/downloadManager';
 import {
   AlternateLanguageStream,
   computeNextControlsVisibility,
@@ -301,9 +305,62 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const shieldRearmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shieldUnlockedUntilRef = useRef<number>(0);
   const userManuallySelectedServerRef = useRef<boolean>(false);
+  const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
+  const [downloadItems, setDownloadItems] = useState<{ label: string; quality: string; size: string; sizeMB?: number; server: string; url: string; isDirect?: boolean; linkKind?: 'direct' | 'proxy' | 'mirror' }[]>([]);
+  const [isScrapingDownloads, setIsScrapingDownloads] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloadQualityFilter, setDownloadQualityFilter] = useState<'ALL' | '480P' | '720P' | '1080P' | '4K'>('ALL');
+  const [copiedDownloadIndex, setCopiedDownloadIndex] = useState<number | null>(null);
+
+  const fetchDownloadOptions = async () => {
+    setIsScrapingDownloads(true);
+    try {
+        const configuredBase = String((import.meta as any).env?.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+        const apiBase = configuredBase || (isNativeAndroidEnv ? 'https://cineboxmovies.vercel.app' : '');
+        const response = await fetch(`${apiBase}/api/download-links`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                type: movie.mediaType,
+                tmdb_id: movie.id,
+                season: selectedSeason,
+                episode: selectedEpisode
+            })
+        });
+        const data = await response.json();
+        if (data.ok && Array.isArray(data.items) && data.items.length > 0) {
+          setDownloadItems(data.items);
+        } else {
+          setDownloadItems([]);
+          setDownloadError(data.error || 'No download links found.');
+        }
+    } catch (err: any) {
+        setDownloadItems([]);
+        setDownloadError('Network error: ' + (err?.message || 'Unknown error'));
+    } finally {
+        setIsScrapingDownloads(false);
+    }
+  };
+
+  const handleDownloadOptionsClick = async () => {
+      setIsDownloadModalOpen(true);
+      setIsScrapingDownloads(true);
+      setDownloadItems([]);
+      setDownloadError(null);
+      setDownloadQualityFilter('ALL');
+      setCopiedDownloadIndex(null);
+      try {
+        await fetchDownloadOptions();
+      } catch (err: any) {
+        setIsScrapingDownloads(false);
+        setDownloadError('Network error: ' + (err?.message || 'Unknown error'));
+      }
+  };
+
   const [vidSrcMultiServerName, setVidSrcMultiServerName] = useState<'Vidfast' | 'Hindi' | null>(null);
   const currentSelectedEmbedUrl =
     (plan.embedServers.find((s) => s.id === selectedEmbedId) || plan.embedServers[0])?.url || '';
+
   const effectiveSelectedEmbedUrl = resolveEffectiveEmbedTargetUrl(currentSelectedEmbedUrl, {
     isAdBlockerEnabled: isVidSrcAdBlockerEnabled,
     useBackendProxy: isWebAdblockProxyReady && !isNativeAndroidEnv,
@@ -1171,6 +1228,47 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       window.removeEventListener('message', handlePostMessage);
     };
   }, [activeUserId, movie, selectedSeason, selectedEpisode, reportPlaybackProgress]);
+
+  // Listen for CINEBOX_OPEN_DOWNLOAD_OPTIONS message from proxied iframe download links
+  useEffect(() => {
+    const handleDownloadOptionsMessage = (event: MessageEvent) => {
+      // Validate origin to prevent cross-site message injection
+      var validOrigins = [
+        window.location.origin,
+        'https://' + window.location.host,
+        location.protocol + '//' + window.location.hostname
+      ];
+      var originIsValid = false;
+      for (var i = 0; i < validOrigins.length; i++) {
+        if (event.origin === validOrigins[i]) {
+          originIsValid = true;
+          break;
+        }
+      }
+      if (!originIsValid) return;
+
+      var data = event.data;
+      if (!data || typeof data !== 'object') return;
+      var msgType = data.type || '';
+      if (msgType !== 'CINEBOX_OPEN_DOWNLOAD_OPTIONS') return;
+
+      var path = data.path || '';
+      if (!path) return;
+
+      // Open download options modal immediately, show loading state, then fetch /api/download-links
+      setIsDownloadModalOpen(true);
+      setIsScrapingDownloads(true);
+      fetchDownloadOptions().then(function() {
+        setIsScrapingDownloads(false);
+      }).catch(function(err) {
+        setIsScrapingDownloads(false);
+      });
+    };
+    window.addEventListener('message', handleDownloadOptionsMessage);
+    return () => {
+      window.removeEventListener('message', handleDownloadOptionsMessage);
+    };
+  }, [fetchDownloadOptions, movie.mediaType, movie.id, selectedSeason, selectedEpisode]);
 
   // Cross-origin iframe click/focus detection
   useEffect(() => {
@@ -2381,7 +2479,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-[11px] font-semibold text-[#10d97b] truncate">
                 {playerMode === 'embed'
-                  ? activeEmbedServer?.id === 'auto-server-1' && !isNativeAndroidEnv
+                  ? activeEmbedServer?.id === 'auto-server-1'
                     ? `${activeFriendlySourceName} · Multi-Server${vidSrcMultiServerName === 'Hindi' ? ' (Hindi)' : ' & Hindi'}`
                     : `${activeFriendlySourceName} · ${activeEmbedServer?.providerName || 'Stream'}`
                   : playerMode === 'pak-drama'
@@ -2450,7 +2548,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 </div>
               )}
 
-              {playerMode === 'embed' && !isNativeAndroidEnv && activeEmbedServer?.id === 'auto-server-1' && (
+              {playerMode === 'embed' && activeEmbedServer?.id === 'auto-server-1' && (
                 <button
                   type="button"
                   data-testid="source1-quick-hindi-btn"
@@ -2468,6 +2566,18 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 </button>
               )}
 
+              {playerMode === 'embed' && (
+                <button
+                  type="button"
+                  data-testid="download-options-btn"
+                  onClick={handleDownloadOptionsClick}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#10d97b]/20 hover:bg-[#10d97b]/30 border border-[#10d97b]/50 text-[#10d97b] text-[11px] font-bold flex items-center gap-1.5 min-h-[34px] transition-colors shrink-0"
+                  title="Download Options (nxsha.space)"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download Options</span>
+                </button>
+              )}
               {playerMode === 'embed' && (
                 <button
                   type="button"
@@ -3199,6 +3309,221 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             </div>
           </div>
         </div>
+        {isDownloadModalOpen && (
+          <div className="fixed inset-0 z-[10002] bg-black/80 flex items-center justify-center p-4">
+            <div className="bg-[#0b0f19] border border-slate-800 rounded-2xl w-full max-w-lg p-5 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-extrabold text-white flex items-center gap-2">
+                  <Download className="w-5 h-5 text-[#10d97b]" />
+                  <span>Download Options (nxsha.space)</span>
+                </h3>
+                <button type="button" onClick={() => setIsDownloadModalOpen(false)} className="p-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {isScrapingDownloads ? (
+                <div className="flex flex-col items-center justify-center py-10 gap-3 text-slate-400">
+                  <Loader2 className="w-8 h-8 text-[#10d97b] animate-spin" />
+                  <span className="text-xs">Fetching direct download options from nxsha.space...</span>
+                </div>
+              ) : downloadItems.length > 0 ? (() => {
+                const qualityFilters: { id: 'ALL' | '480P' | '720P' | '1080P' | '4K'; label: string }[] = [
+                  { id: 'ALL', label: 'All' },
+                  { id: '480P', label: '480p' },
+                  { id: '720P', label: '720p' },
+                  { id: '1080P', label: '1080p' },
+                  { id: '4K', label: '4K' },
+                ];
+                const matchesQualityFilter = (
+                  item: { label: string; quality: string },
+                  filter: 'ALL' | '480P' | '720P' | '1080P' | '4K'
+                ) => {
+                  if (filter === 'ALL') return true;
+                  const hay = `${item.quality} ${item.label}`.toUpperCase();
+                  if (filter === '4K') return hay.includes('4K') || hay.includes('2160P');
+                  return hay.includes(filter);
+                };
+                const filteredDownloadItems = downloadItems.filter((item) =>
+                  matchesQualityFilter(item, downloadQualityFilter)
+                );
+                return (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {qualityFilters.map((qf) => {
+                      const active = downloadQualityFilter === qf.id;
+                      const count = downloadItems.filter((it) => matchesQualityFilter(it, qf.id)).length;
+                      return (
+                        <button
+                          key={qf.id}
+                          type="button"
+                          onClick={() => setDownloadQualityFilter(qf.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors border ${
+                            active
+                              ? 'bg-[#10d97b] text-slate-950 border-[#10d97b]'
+                              : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700 hover:text-white'
+                          }`}
+                        >
+                          {qf.label} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {filteredDownloadItems.length === 0 ? (
+                    <div className="text-center py-6 space-y-2">
+                      <div className="text-xs text-slate-400">
+                        No {downloadQualityFilter.toLowerCase()} links found.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDownloadQualityFilter('ALL')}
+                        className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[#10d97b] text-xs font-bold"
+                      >
+                        Show All ({downloadItems.length})
+                      </button>
+                    </div>
+                  ) : (
+                <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
+                  {filteredDownloadItems.map((item, index) => {
+                    const resolveLinkKind = (): 'direct' | 'proxy' | 'mirror' => {
+                      if (item.linkKind) return item.linkKind;
+                      try {
+                        const host = new URL(item.url).hostname.toLowerCase();
+                        if (
+                          host === 'r2.cloudflarestorage.com' ||
+                          host.endsWith('.r2.cloudflarestorage.com') ||
+                          host === 'googleusercontent.com' ||
+                          host.endsWith('.googleusercontent.com')
+                        ) {
+                          return 'direct';
+                        }
+                        if (host === 'workers.dev' || host.endsWith('.workers.dev')) {
+                          return 'proxy';
+                        }
+                      } catch {}
+                      return 'mirror';
+                    };
+                    const linkKind = resolveLinkKind();
+                    const isTrueAttachmentCdn = linkKind === 'direct';
+                    return (
+                    <div key={index} className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wider uppercase shrink-0 border ${
+                              isTrueAttachmentCdn
+                                ? 'bg-[#10d97b]/15 border-[#10d97b]/40 text-[#10d97b]'
+                                : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                            }`}
+                          >
+                            {linkKind === 'direct' ? 'DIRECT' : linkKind === 'proxy' ? 'PROXY' : 'MIRROR PAGE'}
+                          </span>
+                          <span className="text-xs font-bold text-white break-words">{item.label}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-1">{item.server} · {item.size}</div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          title="Copy direct link for IDM/1DM"
+                          onClick={() => {
+                            try {
+                              if (navigator.clipboard && navigator.clipboard.writeText) {
+                                navigator.clipboard.writeText(item.url).catch(() => {});
+                              }
+                            } catch {}
+                            setCopiedDownloadIndex(index);
+                            window.setTimeout(() => {
+                              setCopiedDownloadIndex((prev) => (prev === index ? null : prev));
+                            }, 1500);
+                          }}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition-colors"
+                          aria-label="Copy download link"
+                        >
+                          {copiedDownloadIndex === index ? (
+                            <Check className="w-3.5 h-3.5 text-[#10d97b]" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        {isTrueAttachmentCdn ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isNativeAndroidEnv) {
+                                try {
+                                  startInAppDownload({ movie, quality: item.quality.toLowerCase().includes('1080') ? '1080p' : '720p', sourceUrl: item.url, fileSizeMB: 1024 });
+                                } catch {}
+                                Browser.open({ url: item.url }).catch(() => {});
+                                return;
+                              }
+                              try {
+                                const anchor = document.createElement('a');
+                                anchor.href = item.url;
+                                anchor.setAttribute('download', '');
+                                anchor.rel = 'noopener noreferrer';
+                                anchor.style.display = 'none';
+                                document.body.appendChild(anchor);
+                                anchor.click();
+                                anchor.remove();
+                              } catch {}
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#10d97b] hover:bg-[#0fc36d] text-slate-950 font-extrabold text-xs flex items-center gap-1 shrink-0"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download</span>
+                          </button>
+                        ) : (
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => {
+                              if (isNativeAndroidEnv) {
+                                e.preventDefault();
+                                if (linkKind === 'proxy') {
+                                  try {
+                                    startInAppDownload({ movie, quality: item.quality.toLowerCase().includes('1080') ? '1080p' : '720p', sourceUrl: item.url, fileSizeMB: 1024 });
+                                  } catch {}
+                                }
+                                Browser.open({ url: item.url }).catch(() => {});
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#10d97b] hover:bg-[#0fc36d] text-slate-950 font-extrabold text-xs flex items-center gap-1 shrink-0"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download</span>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    );
+                  })}
+                </div>
+                  )}
+                </div>
+                );
+              })() : (
+                <div className="text-center py-8 space-y-3">
+                  <div className="text-sm font-bold text-amber-300">
+                    {downloadError && downloadError.toLowerCase().includes('cloudflare') ? 'Cloudflare Challenge / Direct Scrape Blocked' : 'Download Options Unavailable'}
+                  </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    {downloadError || 'nxsha.space is currently blocking automated scraping. Click below to open direct download options in your browser.'}
+                  </p>
+                  <a
+                    href={`https://nxsha.space/dl/${movie.mediaType}/${movie.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block px-4 py-2 rounded-xl bg-[#10d97b] text-slate-950 font-extrabold text-xs shadow-md"
+                  >
+                    Open nxsha.space Directly
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -16,3 +16,5 @@ android/local.properties
 android/app/release-keystore.jks
 *.jks
 
+.vercel
+.env*

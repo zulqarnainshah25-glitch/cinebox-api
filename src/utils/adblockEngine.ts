@@ -872,6 +872,34 @@ export function buildInFrameAdBlockScriptlet(
         ev.stopImmediatePropagation();
         reportBlocked(href || 'click-anchor-popup', 'popup');
       }
+      // NEW: Intercept download link clicks inside proxied iframe and postMessage to parent
+      // (prevents the yellow Download anchor navigating the iframe to localhost:3000/dl/...)
+      if (href.startsWith('/dl/') || (href.indexOf('nxsha.space/dl/') !== -1)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        var path = href;
+        if (href.indexOf('nxsha.space/dl/') !== -1) {
+          try {
+            var urlObj = new URL(href);
+            path = urlObj.pathname + urlObj.search + urlObj.hash;
+          } catch (e) {}
+        }
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({
+              type: 'CINEBOX_OPEN_DOWNLOAD_OPTIONS',
+              path: path
+            }, '*');
+          } else {
+            window.postMessage({
+              type: 'CINEBOX_OPEN_DOWNLOAD_OPTIONS',
+              path: path
+            }, '*');
+          }
+        } catch (e) {}
+        return;
+      }
     }
   }, true);
 
@@ -1165,6 +1193,140 @@ export function buildInFrameAdBlockScriptlet(
     });
     mo.observe(document.documentElement || document, { childList: true, subtree: true });
   }
+
+  // Auto-hide purple "Select a server" button inside multi.html after 3.5s of inactivity once playback begins,
+  // restore on mousemove / pointermove / touchstart / top-center hover. Watches async mounts via MutationObserver.
+  (function() {
+    'use strict';
+    var HIDE_TIMEOUT_MS = 3500;
+    var autoHideSelectServer = function() {
+      var lastActivity = Date.now();
+      var hiddenEls = [];
+      var fadeOut = function() {
+        if (Date.now() - lastActivity < HIDE_TIMEOUT_MS) return;
+        var targets = collectSelectServerTargets();
+        for (var i = 0; i < targets.length; i++) {
+          var t = targets[i];
+          t.el.style.setProperty('opacity', '0', 'important');
+          t.el.style.setProperty('pointer-events', 'none', 'important');
+          t.el.style.setProperty('transition', 'opacity 0.25s ease', 'important');
+          t.el.setAttribute('data-cinebox-selectserver-hidden', '1');
+          if (t.parentFixed) {
+            t.parentFixed.style.setProperty('opacity', '0', 'important');
+            t.parentFixed.style.setProperty('pointer-events', 'none', 'important');
+            t.parentFixed.style.setProperty('transition', 'opacity 0.25s ease', 'important');
+            t.parentFixed.setAttribute('data-cinebox-selectserver-hidden', '1');
+          }
+        }
+        hiddenEls = targets;
+      };
+      var fadeIn = function() {
+        lastActivity = Date.now();
+        var targets = hiddenEls.length > 0 ? hiddenEls : collectSelectServerTargets();
+        for (var i = 0; i < targets.length; i++) {
+          var t = targets[i];
+          t.el.style.removeProperty('opacity');
+          t.el.style.removeProperty('pointer-events');
+          t.el.style.setProperty('transition', 'opacity 0.25s ease', 'important');
+          t.el.removeAttribute('data-cinebox-selectserver-hidden');
+          if (t.parentFixed) {
+            t.parentFixed.style.removeProperty('opacity');
+            t.parentFixed.style.removeProperty('pointer-events');
+            t.parentFixed.style.setProperty('transition', 'opacity 0.25s ease', 'important');
+            t.parentFixed.removeAttribute('data-cinebox-selectserver-hidden');
+          }
+        }
+      };
+      function collectSelectServerTargets() {
+        var out = [];
+        var buttons = document.querySelectorAll('button, a, [role="button"]');
+        for (var i = 0; i < buttons.length; i++) {
+          var b = buttons[i];
+          var txt = ((b.getAttribute('aria-label') || '') + ' ' + (b.textContent || '')).trim();
+          if (!/select\s+a\s+server/i.test(txt) && !/select\s+server/i.test(txt)) continue;
+          var rect = b.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) continue;
+          var parentFixed = findFixedWrapper(b);
+          out.push({ el: b, parentFixed: parentFixed });
+        }
+        if (out.length === 0) {
+          var legacy = document.querySelector('button[data-testid="theater-quick-source-1"]');
+          if (legacy) {
+            out.push({ el: legacy, parentFixed: findFixedWrapper(legacy) });
+          }
+        }
+        return out;
+      }
+      function findFixedWrapper(el) {
+        try {
+          var p = el.parentElement;
+          var depth = 0;
+          while (p && depth < 6) {
+            var pos = window.getComputedStyle(p).position;
+            if (pos === 'fixed' || pos === 'absolute') {
+              var pr = p.getBoundingClientRect();
+              if (pr.width > 40 && pr.height > 20) return p;
+            }
+            p = p.parentElement;
+            depth += 1;
+          }
+        } catch (e) {}
+        return null;
+      }
+      // Restore on any user activity
+      var restoreOnInteraction = function() {
+        fadeIn();
+      };
+      document.addEventListener('mousemove', restoreOnInteraction);
+      document.addEventListener('pointermove', restoreOnInteraction);
+      document.addEventListener('touchstart', restoreOnInteraction);
+      document.addEventListener('keydown', restoreOnInteraction);
+      // Hover near top center of player area re-shows the button immediately
+      var playerHover = function(e) {
+        var video = document.querySelector('video');
+        if (!video) { fadeIn(); return; }
+        var rect = video.getBoundingClientRect();
+        var topNear = e.clientY < rect.top + 100;
+        var centered = e.clientX > rect.left && e.clientX < rect.left + rect.width;
+        if (topNear && centered) { fadeIn(); }
+      };
+      document.addEventListener('mousemove', playerHover);
+      document.addEventListener('pointermove', playerHover);
+      document.addEventListener('touchmove', playerHover);
+      // Re-apply fade when playback begins (video starts) then idle ≥ 3.5s
+      var videoCheck = setInterval(function() {
+        var video = document.querySelector('video');
+        if (!video) return;
+        if (!video.paused) {
+          fadeOut();
+          clearInterval(videoCheck);
+        }
+      }, 500);
+      setTimeout(function() {
+        var video = document.querySelector('video');
+        if (video && !video.paused) fadeOut();
+        clearInterval(videoCheck);
+      }, HIDE_TIMEOUT_MS);
+      // Async mounts: re-scan & re-apply hide state whenever DOM changes
+      if (typeof MutationObserver !== 'undefined') {
+        new MutationObserver(function() {
+          var targets = collectSelectServerTargets();
+          if (targets.length === 0) return;
+          var hidden = Date.now() - lastActivity >= HIDE_TIMEOUT_MS;
+          var video = document.querySelector('video');
+          var playing = video ? !video.paused : false;
+          if (hidden && playing) fadeOut();
+        }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true });
+      }
+      // Expose manual toggle so parent window can force show/hide if needed
+      window.__cineboxSelectServerShow = fadeIn;
+      window.__cineboxSelectServerHide = fadeOut;
+    };
+    if (!window.__cineboxSelectServerAutoHideRan) {
+      window.__cineboxSelectServerAutoHideRan = true;
+      autoHideSelectServer();
+    }
+  })();
 
   try {
     if (document.currentScript && document.currentScript.parentNode) {

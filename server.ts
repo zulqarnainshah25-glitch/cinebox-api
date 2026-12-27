@@ -17,6 +17,7 @@ import {
   rewriteHlsM3u8Manifest,
   validateProxyTargetUrl,
 } from './src/utils/adblockEngine.ts';
+import { fetchNxshaDownloadLinks } from './src/utils/nxshaDownloader.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -220,6 +221,8 @@ export function createCineboxServerApp() {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.use(express.json({ limit: '256kb' }));
+  app.use(express.urlencoded({ extended: true }));
 
   const lastEmbedOriginByClient = new Map<string, { origin: string; expiresAt: number }>();
 
@@ -676,6 +679,34 @@ export function createCineboxServerApp() {
       blocklistSize: activeBlocklistSet.size,
       adblockProxyEnabled: true,
     });
+  });
+
+  // Dev-only POST handler for /api/download-links (nxsha.space WASM API)
+  app.post('/api/download-links', async (req: Request, res: Response) => {
+    try {
+      const body = req.body || {};
+      const type = String(body.type || body.mediaType || 'movie');
+      const tmdbId = Number(body.tmdb_id || body.tmdbId || body.id);
+      const season = body.season ? Number(body.season) : undefined;
+      const episode = body.episode ? Number(body.episode) : undefined;
+      if (!tmdbId || isNaN(tmdbId)) {
+        res.status(400).json({ ok: false, error: 'invalid_tmdb_id' });
+        return;
+      }
+
+      const result = await fetchNxshaDownloadLinks({ type, tmdbId, season, episode });
+      if (!result.ok) {
+        res.status(result.httpStatus || 502).json({
+          ok: false,
+          error: result.error || 'Download link extraction failed',
+          cloudflare: Boolean(result.cloudflare),
+        });
+        return;
+      }
+      res.json({ ok: true, items: result.items });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Download link extraction failed' });
+    }
   });
 
   app.get('/api/adblock-proxy/prewarm', async (req: Request, res: Response) => {

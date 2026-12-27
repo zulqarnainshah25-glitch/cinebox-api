@@ -223,7 +223,7 @@ export const CustomHeaderBlobPlayer: React.FC<CustomHeaderBlobPlayerProps> = ({
       return;
     }
 
-    const safeFile = `${sanitizeFileName(movieTitle || 'movie')}.mp4`;
+    const safeFile = `${sanitizeFileName(movieTitle || 'movie', '720p')}.mp4`;
     const anchor = document.createElement('a');
     anchor.href = blobUrl;
     anchor.download = safeFile;

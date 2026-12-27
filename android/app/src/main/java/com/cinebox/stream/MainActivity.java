@@ -190,6 +190,9 @@ public class MainActivity extends BridgeActivity {
         "vidnest.pro",
         "vidnest.fun",
         "nxsha.space",
+        "r2.cloudflarestorage.com",
+        "googleusercontent.com",
+        "video-downloads.googleusercontent.com",
         "vidrock.net",
         "primesrc.me",
         "2embed.stream",
@@ -697,6 +700,7 @@ public class MainActivity extends BridgeActivity {
 
             // 1. Intercept all multi-window / window.open() attempts in WebView while allowing
             //    third-party cookies & DOM storage so VidSrc.sh / Turnstile / embed servers load cleanly.
+            settings.setJavaScriptEnabled(true);
             settings.setJavaScriptCanOpenWindowsAutomatically(false);
             settings.setSupportMultipleWindows(true);
             settings.setMediaPlaybackRequiresUserGesture(false);

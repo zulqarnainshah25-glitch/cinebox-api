@@ -932,6 +932,10 @@ export function buildVidSrcMultiServerUrl(params: {
  *   if proxied OR hide/break multi-server & Hindi selection in iframes. Therefore, Web Source 1 automatically upgrades to
  *   VidSrc.sh's official Turnstile-free Multi-Server & Multi-Language Hub (`multi.html`), exposing all 20 servers
  *   (including VidLink.pro & VidFast without iframe sandbox) plus Hindi / Tamil / Telugu / Arabic / Spanish / Original language servers.
+ *
+ * - Android APK also gets Source 1 (`vidsrc.sh`) multi-server parity: when AdBlocker is ON the same
+ *   Turnstile-free multi.html upgrade applies to Android too (VidSrc.sh Turnstile is handled natively in
+ *   `MainActivity.java`; the multi-server hub is Turnstile-free by design).
  */
 export function resolveEffectiveEmbedTargetUrl(
   rawUrl?: string | null,
@@ -945,7 +949,6 @@ export function resolveEffectiveEmbedTargetUrl(
   const safe = sanitizeEmbedIframeRequestUrl(rawUrl) || sanitizeSafeUrl(rawUrl) || '';
   if (!safe) return '';
   if (
-    !options?.isNativeAndroidEnv &&
     options?.isAdBlockerEnabled &&
     requiresDirectOriginForVerification(safe)
   ) {

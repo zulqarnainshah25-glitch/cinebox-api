@@ -163,11 +163,7 @@ export const MovieRouteView: React.FC<MovieRouteViewProps> = ({
   }, [numericId, queryType]);
 
   const handleGoBack = () => {
-    if (window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate('/', { replace: true });
-    }
+    navigate('/');
   };
 
   const handleBackFromWatch = () => {
@@ -177,7 +173,7 @@ export const MovieRouteView: React.FC<MovieRouteViewProps> = ({
     }
     navigate(`/movie/${movie.id}?type=${movie.mediaType}`, {
       state: { movie },
-      replace: false,
+      replace: true,
     });
   };
 

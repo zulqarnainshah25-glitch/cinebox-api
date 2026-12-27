@@ -6609,7 +6609,11 @@ test('72. v1.0.12 Permanent AdBlocker & Smooth Playback: S1 Zero-Popup Mirror, S
     useBackendProxy: true,
     isNativeAndroidEnv: true,
   });
-  assert.equal(androidS1, 'https://vidsrc.sh/embed/movie/550?ds_lang=en');
+  // UPDATED: Now resolves to multi-server hub hub even on Android for multi-language parity
+  assert.equal(
+    androidS1.startsWith('https://stellarconductornexus.com/embed/iframe_player/multi.html?id=550'),
+    true
+  );
 
   const adblockOffS1 = resolveEffectiveEmbedTargetUrl('https://vidsrc.sh/embed/movie/550?ds_lang=en', {
     isAdBlockerEnabled: false,
