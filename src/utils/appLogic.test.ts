@@ -5538,8 +5538,9 @@ test('65. Player v1.0.5: Un-Sandboxed Embed Iframe, Smart First-Tap Click-Shield
     'utf8'
   );
 
-  // Never apply sandbox attribute on embed iframe; preserve key={cleanIframeAttrs.src} so toggle never reloads video
-  assert.equal(/\bsandbox\s*=/.test(modalSource), false);
+  // Apply popup-blocking sandbox ONLY on Web when AdBlocker is ON; preserve key={cleanIframeAttrs.src}
+  assert.equal(modalSource.includes('!isNativeAndroidEnv && isVidSrcAdBlockerEnabled'), true);
+  assert.equal(modalSource.includes('allow-scripts allow-same-origin allow-forms allow-presentation allow-encrypted-media'), true);
   assert.equal(modalSource.includes('key={cleanIframeAttrs.src}'), true);
   assert.equal(modalSource.includes('allow={cleanIframeAttrs.allow}'), true);
   assert.equal(modalSource.includes('referrerPolicy={cleanIframeAttrs.referrerPolicy}'), true);
@@ -6307,7 +6308,8 @@ test('69. Real Multi-Layer AdBlocker Engine v1.0.9: 3,600+ Peter Lowe Domains, S
   assert.equal(modalSource.includes('buildAdBlockProxiedEmbedUrl'), true);
   assert.equal(modalSource.includes('parseAdBlockTelemetryMessage'), true);
   assert.equal(modalSource.includes('probeAdBlockProxyHealth'), true);
-  assert.equal(/\bsandbox\s*=/.test(modalSource), false);
+  assert.equal(modalSource.includes('!isNativeAndroidEnv && isVidSrcAdBlockerEnabled'), true);
+  assert.equal(modalSource.includes('allow-popups'), false);
 });
 
 test('70. v1.0.10 Proxied Movie Playback + Active AdBlocker: VidLink.pro Preferred Default, DASH .mpd & HLS .m3u8 URI Rewriter, Next.js Hydration-Safe Popunder Neutralizer, Null-Body 204 Stub & Newly Discovered Ad Domains', async () => {
@@ -6534,7 +6536,7 @@ test('71. VidSrc.sh Turnstile Detection, Proxy Static Asset Caching, /api/adbloc
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
-  // 6. VideoPlayerModal wires Turnstile-safe S1 Multi-Server resolution + prewarm and NEVER uses sandbox
+  // 6. VideoPlayerModal wires Turnstile-safe S1 Multi-Server resolution + prewarm and applies Web-only popup shield sandbox when AdBlocker is ON
   const modalSource = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/VideoPlayerModal.tsx'),
     'utf8'
@@ -6542,7 +6544,7 @@ test('71. VidSrc.sh Turnstile Detection, Proxy Static Asset Caching, /api/adbloc
   assert.equal(modalSource.includes('resolveEffectiveEmbedTargetUrl'), true);
   assert.equal(modalSource.includes('prewarmAdBlockProxyForEmbed'), true);
   assert.equal(modalSource.includes('requiresDirectOriginForVerification'), true);
-  assert.equal(/\bsandbox\s*=/.test(modalSource), false);
+  assert.equal(modalSource.includes('!isNativeAndroidEnv && isVidSrcAdBlockerEnabled'), true);
 
   // 7. Android MainActivity.java carries v1.0.14 and forwards CookieManager cookies for Turnstile clearance
   const mainActivitySource = fs.readFileSync(
@@ -7179,6 +7181,47 @@ test('77. Link-based Playback (Web/Mobile/APK Deep Links), APK Sandbox Removal (
   );
   assert.equal(modalSource.includes("transform: 'translateZ(0)'"), true);
 });
+
+test('78. Upgraded Cross-Browser AdBlocker: Web Popup Shield Sandbox, Location Redirect & Scam Overlay Blockers, and Standalone api/adblock-proxy.ts', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { buildInFrameAdBlockScriptlet } = await import('./adblockEngine');
+
+  // 1. VideoPlayerModal.tsx applies Web-only sandbox omitting allow-popups & allow-top-navigation
+  const modalSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/VideoPlayerModal.tsx'),
+    'utf8'
+  );
+  assert.equal(modalSource.includes('!isNativeAndroidEnv && isVidSrcAdBlockerEnabled'), true);
+  assert.equal(
+    modalSource.includes('allow-scripts allow-same-origin allow-forms allow-presentation allow-encrypted-media'),
+    true
+  );
+  assert.equal(modalSource.includes('allow-popups'), false);
+  assert.equal(modalSource.includes('allow-popups-to-escape-sandbox'), false);
+  assert.equal(modalSource.includes('allow-top-navigation'), false);
+
+  // 2. buildInFrameAdBlockScriptlet blocks location.assign/replace, _blank outside player/download hosts, and scam overlays
+  const scriptlet = buildInFrameAdBlockScriptlet('https://vidfast.vc/movie/550');
+  assert.equal(scriptlet.includes('Location.prototype'), true);
+  assert.equal(scriptlet.includes('isAllowedPlayerOrDownloadHost'), true);
+  assert.equal(scriptlet.includes('hideFakeVerificationOverlay'), true);
+  assert.equal(scriptlet.includes("confirm you're not a robot"), true);
+  assert.equal(scriptlet.includes('enter the verification code'), true);
+  assert.equal(scriptlet.includes("document.addEventListener('click', restoreOnInteraction)"), true);
+
+  // 3. api/adblock-proxy.ts is 100% standalone (zero relative imports, zero @vercel/node imports)
+  const proxySource = fs.readFileSync(
+    path.resolve(process.cwd(), 'api/adblock-proxy.ts'),
+    'utf8'
+  );
+  assert.equal(/\.\.\/src\//.test(proxySource), false);
+  assert.equal(proxySource.includes('@vercel/node'), false);
+  assert.equal(proxySource.includes('disable-devtool'), true);
+  assert.equal(proxySource.includes('X-Frame-Options'), true);
+  assert.equal(proxySource.includes('AbortSignal.timeout'), true);
+});
+
 
 
 

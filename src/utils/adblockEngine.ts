@@ -834,13 +834,62 @@ export function buildInFrameAdBlockScriptlet(
     } catch (e) {}
   }
 
+  // 1b. Block location.assign / location.replace redirects to known ad domains
+  try {
+    if (window.Location && Location.prototype) {
+      var origAssign = Location.prototype.assign;
+      var origReplace = Location.prototype.replace;
+      if (typeof origAssign === 'function') {
+        safeSet(Location.prototype, 'assign', function(url) {
+          var abs = toAbsUrl(String(url || ''));
+          if (isAdUrl(abs)) {
+            reportBlocked(abs, 'redirect');
+            return;
+          }
+          return origAssign.apply(this, arguments);
+        });
+      }
+      if (typeof origReplace === 'function') {
+        safeSet(Location.prototype, 'replace', function(url) {
+          var abs = toAbsUrl(String(url || ''));
+          if (isAdUrl(abs)) {
+            reportBlocked(abs, 'redirect');
+            return;
+          }
+          return origReplace.apply(this, arguments);
+        });
+      }
+    }
+  } catch (e) {}
+
+  function isAllowedPlayerOrDownloadHost(rawHref) {
+    if (!rawHref) return false;
+    var abs = toAbsUrl(rawHref);
+    try {
+      var u = new URL(abs);
+      var h = u.hostname.toLowerCase();
+      if (h === location.hostname.toLowerCase()) return true;
+      if (TARGET_ORIGIN && u.origin === TARGET_ORIGIN) return true;
+      if (isEmbedHost(h) || isDirectPassThroughHost(h)) return true;
+      if (
+        h === 'nxsha.space' || h.endsWith('.nxsha.space') ||
+        h === 'r2.cloudflarestorage.com' || h.endsWith('.r2.cloudflarestorage.com') ||
+        h === 'googleusercontent.com' || h.endsWith('.googleusercontent.com') ||
+        h === 'workers.dev' || h.endsWith('.workers.dev')
+      ) {
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
   // 2. Neutralize _blank Anchor popups, form _blank popunders & dynamic click traps
   if (window.HTMLAnchorElement && HTMLAnchorElement.prototype) {
     var origAnchorClick = HTMLAnchorElement.prototype.click;
     safeSet(HTMLAnchorElement.prototype, 'click', function() {
       var href = this.getAttribute('href') || this.href || '';
       var target = (this.getAttribute('target') || '').toLowerCase();
-      if (isAdUrl(href) || target === '_blank') {
+      if (isAdUrl(href) || (target === '_blank' && !isAllowedPlayerOrDownloadHost(href))) {
         reportBlocked(href || 'anchor-popup', 'popup');
         return;
       }
@@ -866,14 +915,7 @@ export function buildInFrameAdBlockScriptlet(
     if (a) {
       var href = a.getAttribute('href') || a.href || '';
       var target = (a.getAttribute('target') || '').toLowerCase();
-      if (isAdUrl(href) || (target === '_blank' && href && href.indexOf('youtube.com') === -1)) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        ev.stopImmediatePropagation();
-        reportBlocked(href || 'click-anchor-popup', 'popup');
-      }
-      // NEW: Intercept download link clicks inside proxied iframe and postMessage to parent
-      // (prevents the yellow Download anchor navigating the iframe to localhost:3000/dl/...)
+      // Intercept download link clicks inside proxied iframe and postMessage to parent
       if (href.startsWith('/dl/') || (href.indexOf('nxsha.space/dl/') !== -1)) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -898,6 +940,13 @@ export function buildInFrameAdBlockScriptlet(
             }, '*');
           }
         } catch (e) {}
+        return;
+      }
+      if (isAdUrl(href) || (target === '_blank' && !isAllowedPlayerOrDownloadHost(href))) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        reportBlocked(href || 'click-anchor-popup', 'popup');
         return;
       }
     }
@@ -1135,7 +1184,33 @@ export function buildInFrameAdBlockScriptlet(
     }
   }
 
-  // 5. MutationObserver to remove dynamically injected ad scripts, invisible clickjack overlays & rewrite nested iframes
+  function hideFakeVerificationOverlay(node) {
+    if (!node || node.nodeType !== 1) return false;
+    var tag = (node.tagName || '').toUpperCase();
+    if (tag === 'BODY' || tag === 'HTML' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'VIDEO' || tag === 'IFRAME' || tag === 'BUTTON') {
+      return false;
+    }
+    try {
+      if (node.querySelector && (node.querySelector('video, canvas, iframe') || node.querySelector('button[data-testid="theater-quick-source-1"]'))) {
+        return false;
+      }
+      var rawTxt = (node.textContent || '').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
+      if (!rawTxt || rawTxt.length > 3000) return false;
+      if (/select\s+a\s+server|select\s+server/i.test(rawTxt)) return false;
+      var hasRobotPhrase = rawTxt.indexOf("confirm you're not a robot") !== -1 || rawTxt.indexOf('confirm you are not a robot') !== -1;
+      var hasCodePhrase = rawTxt.indexOf('enter the verification code') !== -1 || rawTxt.indexOf('verification code') !== -1;
+      if (hasRobotPhrase && hasCodePhrase) {
+        reportBlocked('overlay://fake-verification', 'dom-node');
+        node.style.setProperty('display', 'none', 'important');
+        node.style.setProperty('pointer-events', 'none', 'important');
+        node.style.setProperty('visibility', 'hidden', 'important');
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  // 5. MutationObserver to remove dynamically injected ad scripts, invisible clickjack overlays, fake verification scams & rewrite nested iframes
   function auditNode(node) {
     if (!node || node.nodeType !== 1) return;
     var tag = (node.tagName || '').toUpperCase();
@@ -1160,6 +1235,9 @@ export function buildInFrameAdBlockScriptlet(
           origSetAttr.call(node, 'src', sanitizeFrameSrc(fSrc));
         }
       }
+    }
+    if (hideFakeVerificationOverlay(node)) {
+      return;
     }
     if (tag === 'DIV' || tag === 'INS') {
       try {
@@ -1195,7 +1273,7 @@ export function buildInFrameAdBlockScriptlet(
   }
 
   // Auto-hide purple "Select a server" button inside multi.html after 3.5s of inactivity once playback begins,
-  // restore on mousemove / pointermove / touchstart / top-center hover. Watches async mounts via MutationObserver.
+  // restore on mousemove / pointermove / touchstart / click / top-center hover. Watches async mounts via MutationObserver.
   (function() {
     'use strict';
     var HIDE_TIMEOUT_MS = 3500;
@@ -1280,6 +1358,7 @@ export function buildInFrameAdBlockScriptlet(
       document.addEventListener('mousemove', restoreOnInteraction);
       document.addEventListener('pointermove', restoreOnInteraction);
       document.addEventListener('touchstart', restoreOnInteraction);
+      document.addEventListener('click', restoreOnInteraction);
       document.addEventListener('keydown', restoreOnInteraction);
       // Hover near top center of player area re-shows the button immediately
       var playerHover = function(e) {
