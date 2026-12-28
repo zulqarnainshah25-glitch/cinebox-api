@@ -74,11 +74,13 @@ jobs:
           sed -i "s/targetSdkVersion = .*/targetSdkVersion = 36/" variables.gradle
 
       - name: Decode Keystore
-        id: decode_keystore
-        uses: timheuer/base64-to-file@v1.2
-        with:
-          fileName: 'cinebox-release.jks'
-          encodedString: ${{ secrets.KEYSTORE_BASE64 }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release-keystore.jks
+          test -s android/app/release-keystore.jks \
+            || { echo "::error::release-keystore.jks is missing or empty — check the KEYSTORE_BASE64 secret"; exit 1; }
+          ls -la android/app/release-keystore.jks
 
       - name: Build Signed Release APK
         run: |
@@ -89,7 +91,7 @@ jobs:
           until [ "$attempt" -gt "$max_attempts" ]; do
             echo "Gradle assembleRelease attempt $attempt of $max_attempts..."
             if ./gradlew assembleRelease --no-daemon \
-              -PCINEBOX_KEYSTORE_PATH=${{ steps.decode_keystore.outputs.filePath }} \
+              -PCINEBOX_KEYSTORE_PATH=release-keystore.jks \
               -PCINEBOX_KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }} \
               -PCINEBOX_KEY_ALIAS=${{ secrets.KEY_ALIAS }} \
               -PCINEBOX_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}; then
