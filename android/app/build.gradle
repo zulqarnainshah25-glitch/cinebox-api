@@ -28,20 +28,41 @@ android {
 
     // Signature-Safe Release Signing (.jks Keystore)
     // Credentials are read strictly from environment variables (never hardcoded defaults).
+    // On CI (CI=true) a missing keystore or env var FAILS the build loudly instead of
+    // silently producing an unsigned app-release-unsigned.apk.
     signingConfigs {
         release {
             def keystorePath = System.getenv("CINEBOX_KEYSTORE_PATH") ?: System.getenv("CM_KEYSTORE_PATH")
             def keystorePassword = System.getenv("CINEBOX_KEYSTORE_PASSWORD") ?: System.getenv("CM_KEYSTORE_PASSWORD")
             def keyAliasName = System.getenv("CINEBOX_KEY_ALIAS") ?: System.getenv("CM_KEY_ALIAS")
             def keyPasswordValue = System.getenv("CINEBOX_KEY_PASSWORD") ?: System.getenv("CM_KEY_PASSWORD")
+            def isCiBuild = System.getenv("CI") == "true"
             if (keystorePath && keystorePassword && keyAliasName && keyPasswordValue) {
-                def keystoreFile = file(keystorePath)
+                // Resolve relative paths against the :app module dir (android/app);
+                // absolute paths (e.g. $GITHUB_WORKSPACE/...) are honored as-is.
+                def keystoreFile = new File(projectDir, keystorePath)
                 if (keystoreFile.exists()) {
                     storeFile keystoreFile
                     storePassword keystorePassword
                     keyAlias keyAliasName
                     keyPassword keyPasswordValue
+                } else if (isCiBuild) {
+                    throw new GradleException(
+                        "CineBox release signing FAILED: keystore not found at ${keystoreFile.absolutePath}. " +
+                        "Ensure the workflow decodes CINEBOX_KEYSTORE_BASE64 to that exact path. " +
+                        "Refusing to build an unsigned release APK.")
+                } else {
+                    logger.warn("CineBox: release keystore not found at ${keystoreFile.absolutePath}; release APK will be unsigned (local build).")
                 }
+            } else if (isCiBuild) {
+                throw new GradleException(
+                    "CineBox release signing FAILED: one or more signing env vars are missing " +
+                    "(need CINEBOX_KEYSTORE_PATH/CM_KEYSTORE_PATH, CINEBOX_KEYSTORE_PASSWORD/CM_KEYSTORE_PASSWORD, " +
+                    "CINEBOX_KEY_ALIAS/CM_KEY_ALIAS, CINEBOX_KEY_PASSWORD/CM_KEY_PASSWORD). " +
+                    "Set the corresponding CINEBOX_* GitHub repository secrets. " +
+                    "Refusing to build an unsigned release APK.")
+            } else {
+                logger.warn("CineBox: release signing env vars missing; release APK will be unsigned (local build).")
             }
         }
     }

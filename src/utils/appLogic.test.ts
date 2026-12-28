@@ -6886,13 +6886,27 @@ test('74. v1.0.14 Web Source 1 Multi-Server & Multi-Language (Hindi) Parity, Nex
     new Function(scriptlet.replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, ''))
   );
 
-  // 7. VideoPlayerModal exposes Web Source 1 Hindi switcher without overriding Web Source 1 on CORS errors
+  // 7. VideoPlayerModal: broken green 'Hindi Audio' toggle is fully removed (nxsha embed lang=hi sad-face page),
+  //    while the Download Options button and Multi-Server hub remain intact
   const modalSource = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/VideoPlayerModal.tsx'),
     'utf8'
   );
-  assert.equal(modalSource.includes('source1-quick-hindi-btn'), true);
-  assert.equal(modalSource.includes('vidSrcMultiServerName'), true);
+  assert.equal(
+    modalSource.includes('source1-quick-hindi-btn'),
+    false,
+    'broken Hindi Audio quick toggle must be removed from VideoPlayerModal'
+  );
+  assert.equal(
+    modalSource.includes('vidSrcMultiServerName'),
+    false,
+    'vidSrcMultiServerName state must be removed along with the broken Hindi toggle'
+  );
+  assert.equal(
+    modalSource.includes('data-testid="download-options-btn"'),
+    true,
+    'Download Options button must stay available in the control bar'
+  );
 
   // 8. Live server verifies /api/health = 1.0.14 and blocks llvpn.com via /api/adblock-proxy
   const app = createCineboxServerApp();

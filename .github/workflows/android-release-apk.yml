@@ -123,11 +123,31 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.CINEBOX_KEYSTORE_BASE64 }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release-keystore.jks
+          test -s android/app/release-keystore.jks \
+            || { echo "::error::release-keystore.jks is missing or empty — check the CINEBOX_KEYSTORE_BASE64 secret"; exit 1; }
+          ls -la android/app/release-keystore.jks
+
+      - name: Verify Signing Environment (names only, never values)
+        env:
+          CM_KEYSTORE_PASSWORD: ${{ secrets.CINEBOX_KEYSTORE_PASSWORD }}
+          CM_KEY_ALIAS: ${{ secrets.CINEBOX_KEY_ALIAS }}
+          CM_KEY_PASSWORD: ${{ secrets.CINEBOX_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for v in CM_KEYSTORE_PASSWORD CM_KEY_ALIAS CM_KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then
+              echo "::error::$v is empty — set the matching CINEBOX_* repository secret"
+              missing=1
+            else
+              echo "$v: present"
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then exit 1; fi
 
       - name: Assemble Signature-Safe Release APK (v1.0.14)
         working-directory: ./android
         env:
-          CM_KEYSTORE_PATH: release-keystore.jks
+          CM_KEYSTORE_PATH: ${{ github.workspace }}/android/app/release-keystore.jks
           CM_KEYSTORE_PASSWORD: ${{ secrets.CINEBOX_KEYSTORE_PASSWORD }}
           CM_KEY_ALIAS: ${{ secrets.CINEBOX_KEY_ALIAS }}
           CM_KEY_PASSWORD: ${{ secrets.CINEBOX_KEY_PASSWORD }}
@@ -157,16 +177,37 @@ jobs:
           echo "=== Checking specifically for app-release.apk ==="
           ls -la android/app/build/outputs/apk/release/app-release.apk 2>/dev/null || echo "app-release.apk NOT found at expected path"
 
+      - name: Verify Signed Release APK with apksigner
+        working-directory: ./android
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK" ]; then
+            echo "::error::Signed APK missing at android/$APK — Gradle produced an unsigned build (see *-unsigned.apk in the listing above). Refusing to publish."
+            exit 1
+          fi
+          if find app/build/outputs/apk/release -name "*-unsigned.apk" | grep -q .; then
+            echo "::error::Unsigned APK detected — the release build was NOT signed. Refusing to publish."
+            exit 1
+          fi
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          echo "Verifying signature with: $APKSIGNER"
+          "$APKSIGNER" verify "$APK"
+          echo "✅ APK signature verified — signed release APK is ready to publish."
+
       - name: Upload Signed app-release.apk
         uses: actions/upload-artifact@v4
         with:
           name: app-release-signed
-          path: android/app/build/outputs/apk/release/*.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
       - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/v')
         with:
-          files: android/app/build/outputs/apk/release/*.apk
+          files: android/app/build/outputs/apk/release/app-release.apk
           fail_on_unmatched_files: true
