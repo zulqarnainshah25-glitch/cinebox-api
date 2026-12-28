@@ -147,7 +147,7 @@ jobs:
       - name: Assemble Signature-Safe Release APK (v1.0.14)
         working-directory: ./android
         env:
-          CINEBOX_KEYSTORE_PATH: android/app/release-keystore.jks
+          CINEBOX_KEYSTORE_PATH: release-keystore.jks
           CINEBOX_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           CINEBOX_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           CINEBOX_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
