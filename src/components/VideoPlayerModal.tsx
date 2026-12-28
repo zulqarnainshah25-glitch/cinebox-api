@@ -357,7 +357,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       }
   };
 
-  const [vidSrcMultiServerName, setVidSrcMultiServerName] = useState<'Vidfast' | 'Hindi' | null>(null);
   const currentSelectedEmbedUrl =
     (plan.embedServers.find((s) => s.id === selectedEmbedId) || plan.embedServers[0])?.url || '';
 
@@ -365,7 +364,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     isAdBlockerEnabled: isVidSrcAdBlockerEnabled,
     useBackendProxy: isWebAdblockProxyReady && !isNativeAndroidEnv,
     isNativeAndroidEnv,
-    preferredServerName: vidSrcMultiServerName || undefined,
+    preferredServerName: undefined,
   });
   const isTurnstileDirectEmbed =
     !isNativeAndroidEnv && requiresDirectOriginForVerification(effectiveSelectedEmbedUrl);
@@ -385,7 +384,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           isAdBlockerEnabled: isVidSrcAdBlockerEnabled,
           useBackendProxy: res.available,
           isNativeAndroidEnv,
-          preferredServerName: vidSrcMultiServerName || undefined,
+          preferredServerName: undefined,
         });
         const currentDirectTurnstile = requiresDirectOriginForVerification(upgradedTarget);
         setIsClickShieldArmed(!res.available || currentDirectTurnstile);
@@ -999,7 +998,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       offlineDownload ? 'direct' : pakDetected ? 'pak-drama' : 'embed'
     );
     userManuallySelectedServerRef.current = false;
-    setVidSrcMultiServerName(null);
     setSelectedEmbedId(
       movieLink?.stream_url ? 'custom-supabase' : PREFERRED_EMBED_SERVER_ID
     );
@@ -1677,7 +1675,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     isAdBlockerEnabled: isVidSrcAdBlockerEnabled,
     useBackendProxy: isWebAdblockProxyReady && !isNativeAndroidEnv,
     isNativeAndroidEnv,
-    preferredServerName: vidSrcMultiServerName || undefined,
+    preferredServerName: undefined,
   });
 
   const cleanIframeAttrs = getCleanIframeAttributes(
@@ -2224,7 +2222,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     )}
 
                     <iframe
-                      key={cleanIframeAttrs.src}
+                      key={`${cleanIframeAttrs.src}:${isVidSrcAdBlockerEnabled ? 'on' : 'off'}`}
                       data-testid="embed-iframe-player"
                       data-vidsrc-iframe={embedIframeAttrs.isEmbedTarget ? 'true' : 'false'}
                       data-adblock-proxy={effectiveEmbedIframeSrc !== cleanIframeAttrs.src ? 'active' : 'direct'}
@@ -2480,7 +2478,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <span className="text-[11px] font-semibold text-[#10d97b] truncate">
                 {playerMode === 'embed'
                   ? activeEmbedServer?.id === 'auto-server-1'
-                    ? `${activeFriendlySourceName} · Multi-Server${vidSrcMultiServerName === 'Hindi' ? ' (Hindi)' : ' & Hindi'}`
+                    ? `${activeFriendlySourceName} · Multi-Server`
                     : `${activeFriendlySourceName} · ${activeEmbedServer?.providerName || 'Stream'}`
                   : playerMode === 'pak-drama'
                   ? `Pak Drama${
@@ -2548,25 +2546,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 </div>
               )}
 
-              {playerMode === 'embed' && activeEmbedServer?.id === 'auto-server-1' && (
-                <button
-                  type="button"
-                  data-testid="source1-quick-hindi-btn"
-                  onClick={() =>
-                    setVidSrcMultiServerName((prev) => (prev === 'Hindi' ? 'Vidfast' : 'Hindi'))
-                  }
-                  title="Switch Source 1 directly to Hindi Audio (or click 'Select a server' inside player for 20 servers & 16 languages)"
-                  className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border transition-colors min-h-[34px] shrink-0 ${
-                    vidSrcMultiServerName === 'Hindi'
-                      ? 'bg-[#10d97b] text-slate-950 border-[#10d97b]'
-                      : 'bg-slate-800/90 hover:bg-slate-700 border-[#10d97b]/50 text-[#10d97b]'
-                  }`}
-                >
-                  {vidSrcMultiServerName === 'Hindi' ? 'Hindi ON' : 'Hindi Audio'}
-                </button>
-              )}
-
-              {playerMode === 'embed' && (
+              {Boolean(movie.id) && (
                 <button
                   type="button"
                   data-testid="download-options-btn"
