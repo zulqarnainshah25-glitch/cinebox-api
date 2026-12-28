@@ -32,10 +32,10 @@ android {
     // silently producing an unsigned app-release-unsigned.apk.
     signingConfigs {
         release {
-            def keystorePath = System.getenv("CINEBOX_KEYSTORE_PATH") ?: System.getenv("CM_KEYSTORE_PATH")
-            def keystorePassword = System.getenv("CINEBOX_KEYSTORE_PASSWORD") ?: System.getenv("CM_KEYSTORE_PASSWORD")
-            def keyAliasName = System.getenv("CINEBOX_KEY_ALIAS") ?: System.getenv("CM_KEY_ALIAS")
-            def keyPasswordValue = System.getenv("CINEBOX_KEY_PASSWORD") ?: System.getenv("CM_KEY_PASSWORD")
+            def keystorePath = System.getenv("CINEBOX_KEYSTORE_PATH") ?: System.getenv("CM_KEYSTORE_PATH") ?: project.findProperty("CINEBOX_KEYSTORE_PATH")
+            def keystorePassword = System.getenv("CINEBOX_KEYSTORE_PASSWORD") ?: System.getenv("CM_KEYSTORE_PASSWORD") ?: project.findProperty("CINEBOX_KEYSTORE_PASSWORD")
+            def keyAliasName = System.getenv("CINEBOX_KEY_ALIAS") ?: System.getenv("CM_KEY_ALIAS") ?: project.findProperty("CINEBOX_KEY_ALIAS")
+            def keyPasswordValue = System.getenv("CINEBOX_KEY_PASSWORD") ?: System.getenv("CM_KEY_PASSWORD") ?: project.findProperty("CINEBOX_KEY_PASSWORD")
             def isCiBuild = System.getenv("CI") == "true"
             if (keystorePath && keystorePassword && keyAliasName && keyPasswordValue) {
                 // Resolve relative paths against the :app module dir (android/app);

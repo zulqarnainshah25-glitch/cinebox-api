@@ -89,10 +89,10 @@ jobs:
           until [ "$attempt" -gt "$max_attempts" ]; do
             echo "Gradle assembleRelease attempt $attempt of $max_attempts..."
             if ./gradlew assembleRelease --no-daemon \
-              -Pandroid.injected.signing.store.file=${{ steps.decode_keystore.outputs.filePath }} \
-              -Pandroid.injected.signing.store.password=${{ secrets.KEYSTORE_PASSWORD }} \
-              -Pandroid.injected.signing.key.alias=${{ secrets.KEY_ALIAS }} \
-              -Pandroid.injected.signing.key.password=${{ secrets.KEY_PASSWORD }}; then
+              -PCINEBOX_KEYSTORE_PATH=${{ steps.decode_keystore.outputs.filePath }} \
+              -PCINEBOX_KEYSTORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }} \
+              -PCINEBOX_KEY_ALIAS=${{ secrets.KEY_ALIAS }} \
+              -PCINEBOX_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}; then
               break
             fi
             if [ "$attempt" -eq "$max_attempts" ]; then
