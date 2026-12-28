@@ -150,15 +150,23 @@ jobs:
             attempt=$((attempt + 1))
           done
 
+      - name: List all APK files produced by Gradle
+        run: |
+          echo "=== All APK files found ==="
+          find android -name "*.apk" -ls
+          echo "=== Checking specifically for app-release.apk ==="
+          ls -la android/app/build/outputs/apk/release/app-release.apk 2>/dev/null || echo "app-release.apk NOT found at expected path"
+
       - name: Upload Signed app-release.apk
         uses: actions/upload-artifact@v4
         with:
           name: app-release-signed
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
 
       - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/v')
         with:
-          files: android/app/build/outputs/apk/release/app-release.apk
+          files: android/app/build/outputs/apk/release/*.apk
           fail_on_unmatched_files: true
