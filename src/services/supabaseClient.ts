@@ -1120,7 +1120,16 @@ export async function claimReferralCodeForUser(
  * Fetches global `app_config` from Supabase.
  * Sanitizes all database fields (`banner_ad_html`, `announcement_banner`, URLs).
  */
+/** Simple TTL cache for app_config to prevent repeated 400 spam */
+const APP_CONFIG_CACHE: Map<string, { timestamp: number; config: AppConfigRecord }> = new Map();
+const APP_CONFIG_TTL_MS = 60_000; // 1 minute
+
 export async function fetchAppConfig(): Promise<AppConfigRecord> {
+  // Return cached config if fresh (within TTL)
+  const cached = APP_CONFIG_CACHE.get('config');
+  if (cached && Date.now() - cached.timestamp < APP_CONFIG_TTL_MS) {
+    return cached.config;
+  }
   let localConfig: AppConfigRecord = DEFAULT_APP_CONFIG;
   try {
     const raw = safeStorageGet(LOCAL_CONFIG_KEY);
@@ -1181,6 +1190,8 @@ export async function fetchAppConfig(): Promise<AppConfigRecord> {
     }
 
     if (!data) {
+      // Negative cache failure for 1 minute to stop repeated 400 spam
+      APP_CONFIG_CACHE.set('config', { timestamp: Date.now(), config: localConfig });
       return {
         ...localConfig,
         is_ads_enabled: false,
@@ -1244,8 +1255,10 @@ export async function fetchAppConfig(): Promise<AppConfigRecord> {
     };
 
     safeStorageSet(LOCAL_CONFIG_KEY, JSON.stringify(merged));
+    APP_CONFIG_CACHE.set('config', { timestamp: Date.now(), config: merged });
     return merged;
   } catch {
+    APP_CONFIG_CACHE.set('config', { timestamp: Date.now(), config: localConfig });
     return {
       ...localConfig,
       is_ads_enabled: false,
