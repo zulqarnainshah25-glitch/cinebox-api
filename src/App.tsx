@@ -95,6 +95,10 @@ import { MovieRouteView } from './components/MovieRouteView';
 import { CineBoxBrandLogo } from './components/CineBoxBrandLogo';
 import { InAppUpdateDialog } from './components/InAppUpdateDialog';
 import { PlatformAuthAndPaywallOverlay } from './components/PlatformAuthAndPaywallOverlay';
+import { LandingPage } from './components/LandingPage';
+import { PrivacyPage } from './components/PrivacyPage';
+import { TermsPage } from './components/TermsPage';
+import { ContactPage } from './components/ContactPage';
 import {
   DetectedPlatform,
   detectAppPlatform,
@@ -2218,10 +2222,55 @@ export default function App() {
             }
           />
 
+          {/* LANDING PAGE (/landing) */}
+          <Route
+            path="/landing"
+            element={<LandingPage />}
+          />
+
+          {/* PRIVACY POLICY (/privacy) */}
+          <Route
+            path="/privacy"
+            element={<PrivacyPage />}
+          />
+
+          {/* TERMS OF SERVICE (/terms) */}
+          <Route
+            path="/terms"
+            element={<TermsPage />}
+          />
+
+          {/* CONTACT & SUPPORT (/contact) */}
+          <Route
+            path="/contact"
+            element={<ContactPage />}
+          />
+
           {/* FALLBACK ROUTE */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+
+            {/* =====================================================================
+          GLOBAL INFO & STORE-COMPLIANCE FOOTER
+          ===================================================================== */}
+      {!isFullPageRoute && (
+      <footer className="border-t border-slate-800/80 bg-[#0b0f19] py-6 px-4">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-sm text-slate-400">
+            <span className="font-semibold text-slate-300">CineBox</span>
+            <span className="text-slate-600">•</span>
+            <span>cinema-style streaming &amp; downloads</span>
+          </div>
+          <nav aria-label="Footer Navigation" className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+            <a href="/landing" className="text-xs text-slate-400 hover:text-[#10d97b] transition-colors">About / App</a>
+            <a href="/privacy" className="text-xs text-slate-400 hover:text-[#10d97b] transition-colors">Privacy Policy</a>
+            <a href="/terms" className="text-xs text-slate-400 hover:text-[#10d97b] transition-colors">Terms</a>
+            <a href="/contact" className="text-xs text-slate-400 hover:text-[#10d97b] transition-colors">Contact</a>
+          </nav>
+        </div>
+      </footer>
+      )}
 
       {/* =====================================================================
           STICKY BOTTOM NAVIGATION BAR
