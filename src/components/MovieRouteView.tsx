@@ -11,6 +11,7 @@ import {
 import { fetchMediaDetails } from '../services/tmdbService';
 import { fetchMovieLinkByTmdbId, upsertMovieLink } from '../services/supabaseClient';
 import { VideoPlayerModal } from './VideoPlayerModal';
+import { Capacitor } from '@capacitor/core';
 
 interface MovieRouteViewProps {
   mode: 'detail' | 'watch';
@@ -163,7 +164,8 @@ export const MovieRouteView: React.FC<MovieRouteViewProps> = ({
   }, [numericId, queryType]);
 
   const handleGoBack = () => {
-    navigate('/');
+    // On Web, return to the movie streaming Home at /app; inside native APK go to '/'.
+    navigate(Capacitor.isNativePlatform() ? '/' : '/app');
   };
 
   const handleBackFromWatch = () => {
@@ -203,7 +205,7 @@ export const MovieRouteView: React.FC<MovieRouteViewProps> = ({
         </p>
         <button
           type="button"
-          onClick={() => navigate('/', { replace: true })}
+          onClick={() => navigate(Capacitor.isNativePlatform() ? '/' : '/app', { replace: true })}
           className="px-4 py-2.5 rounded-xl bg-[#10d97b] text-slate-950 font-extrabold text-xs"
         >
           Back to Home

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import {
   AlertTriangle,
   Bookmark,
@@ -169,7 +170,12 @@ export default function App() {
   const isFullPageRoute =
     location.pathname.startsWith('/movie/') ||
     location.pathname.startsWith('/watch/') ||
-    location.pathname.startsWith('/admin');
+    location.pathname.startsWith('/admin') ||
+    (!Capacitor.isNativePlatform() && location.pathname === '/') ||
+    location.pathname === '/landing' ||
+    location.pathname === '/privacy' ||
+    location.pathname === '/terms' ||
+    location.pathname === '/contact';
 
   const [selectedTopCategory, setSelectedTopCategory] = useState<CategoryFilter>('Trending');
   const [movieSubFilter, setMovieSubFilter] = useState<string>('Cinema');
@@ -1012,6 +1018,10 @@ export default function App() {
     });
   }, [searchResults, searchGenreFilter, searchYearFilter, searchLanguageFilter]);
 
+  if (!Capacitor.isNativePlatform() && (location.pathname === '/' || location.pathname === '/landing')) {
+    return <LandingPage />;
+  }
+
   return (
     <div className="min-h-screen bg-[#0b0d12] text-slate-100 flex flex-col">
       {/* =====================================================================
@@ -1302,7 +1312,7 @@ export default function App() {
             </div>
           )}
 
-        <Routes>
+        <Routes location={location.pathname === '/app' ? { ...location, pathname: '/' } : location}>
           <Route
             path="/"
             element={
@@ -2283,7 +2293,7 @@ export default function App() {
         <div className="max-w-xl mx-auto h-full grid grid-cols-5 items-center">
           <button
             type="button"
-            onClick={() => navigate('/')}
+            onClick={() => navigate(Capacitor.isNativePlatform() ? '/' : '/app')}
             className={`flex flex-col items-center justify-center min-h-[44px] transition-colors ${
               activeTab === 'home' ? 'text-[#10d97b]' : 'text-slate-400 hover:text-slate-200'
             }`}

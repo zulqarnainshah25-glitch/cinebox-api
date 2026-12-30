@@ -7,10 +7,9 @@ import {
   FolderDown,
   Smartphone,
   Layout,
-  ChevronLeft,
 } from 'lucide-react';
 
-const RELEASES_URL = 'https://github.com/zulqarnainshah25-glitch/cinebox-api/releases/latest';
+const APK_DOWNLOAD_URL = 'https://appsons.com/apps/cinebox-app';
 
 interface FeatureCardProps {
   icon: React.ReactNode;
@@ -35,17 +34,6 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ icon, title, description }) =
 export const LandingPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#0b0f19] text-white relative overflow-x-hidden">
-      {/* Top back/brand bar */}
-      <div className="max-w-7xl mx-auto px-4 py-6 flex items-center gap-3">
-        <a
-          href="/"
-          className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-[#10d97b] transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4" />
-          <span>Back to Home</span>
-        </a>
-      </div>
-
       {/* Hero Section */}
       <header className="relative px-4 py-12 sm:py-16 text-center">
         {/* Emerald glow behind brand */}
@@ -65,13 +53,13 @@ export const LandingPage: React.FC = () => {
 
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center">
             <a
-              href="/"
+              href="/app"
               className="px-6 py-3 rounded-full bg-[#10d97b] text-[#0b0f19] font-semibold hover:bg-[#0fe083] transition-colors"
             >
               Launch Web App
             </a>
             <a
-              href={RELEASES_URL}
+              href={APK_DOWNLOAD_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="px-6 py-3 rounded-full bg-white/5 border border-slate-700 text-white font-semibold hover:bg-white/10 transition-colors inline-flex items-center justify-center gap-2"
@@ -135,12 +123,12 @@ export const LandingPage: React.FC = () => {
               <span className="text-sm text-slate-300 leading-relaxed">
                 Open{' '}
                 <a
-                  href={RELEASES_URL}
+                  href={APK_DOWNLOAD_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-[#10d97b] hover:underline"
                 >
-                  the Releases page
+                  APPSONS
                 </a>{' '}
                 and download the latest signed <code className="text-slate-400">app-release.apk</code>.
               </span>
